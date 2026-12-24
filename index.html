@@ -66,12 +66,6 @@
           </div>
         </div>
 
-        <div id="cloudflareApiConfigWrap" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
-          <label class="block font-bold text-amber-900">URL Web App GAS Keuangan (/exec)</label>
-          <input id="loginGasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-amber-300 rounded-lg px-2.5 py-1.5 font-mono text-[11px] bg-white">
-          <p class="text-[10px] text-amber-800">Isi satu kali saat akses via Cloudflare Pages/Workers.</p>
-        </div>
-
         <button id="btnLoginSubmit" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md transition">
           <i data-lucide="log-in" class="w-4 h-4"></i>
           <span>Masuk Sistem Keuangan</span>
@@ -1343,10 +1337,6 @@
       btn.disabled = true;
       btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>Memverifikasi &amp; Memuat...</span>`;
       try {
-        if (!isRunningInsideGas()) {
-          const uInp = document.getElementById('loginGasUrlInput')?.value.trim();
-          if (uInp) localStorage.setItem(STORAGE_KEU_API, uInp);
-        }
         const KEU_IDB_KEY = 'ALQALAM_KEU_SNAP_V1';
         const snap = await idbGetCacheKeu_(KEU_IDB_KEY);
         const clientVer = (snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
@@ -4299,9 +4289,6 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
-      if (!isRunningInsideGas()) {
-        document.getElementById('cloudflareApiConfigWrap')?.classList.remove('hidden');
-      }
       if (typeof lucide !== 'undefined') lucide.createIcons();
       try {
         const saved = sessionStorage.getItem(STORAGE_KEU_USER);
