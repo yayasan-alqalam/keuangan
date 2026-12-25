@@ -1236,7 +1236,95 @@
     let currentView = 'dashboard';
     let trxPage = 1;
     let trxTab = 'ALL';
-    const TRX_PAGE_SIZE = 50;
+    let trxPageSize = (() => { try { const v = localStorage.getItem('ALQALAM_PG_KEU_trx'); return v ? (v === 'ALL' ? 999999 : (Number(v) || 25)) : 25; } catch (e) { return 25; } })();
+    function getKeuTrxPageSize(total) { return trxPageSize >= 999999 ? Math.max(1, total || 1) : Math.max(1, trxPageSize || 25); }
+    window.__setKeuTrxPageSize = function (val) {
+      trxPageSize = val === 'ALL' ? 999999 : (Number(val) || 25);
+      trxPage = 1;
+      try { localStorage.setItem('ALQALAM_PG_KEU_trx', val); } catch (e) {}
+      renderTransaksiView();
+    };
+    window.__goKeuTrxPage = function (p) {
+      trxPage = Math.max(1, Number(p) || 1);
+      renderTransaksiView();
+    };
+
+    /* ================= SHARED PAGINATION HELPER (15/20/25/50/100/Semua) ================= */
+    const __keuPgState = {};
+    const __keuPgHandlers = {};
+    function applyKeuTablePagination(key, rows, opts) {
+      const stKey = 'ALQALAM_PG_KEU_' + key;
+      if (!__keuPgState[key]) {
+        let defSize = 25;
+        try { const sv = localStorage.getItem(stKey); if (sv) defSize = sv === 'ALL' ? 999999 : (Number(sv) || 25); } catch (e) {}
+        __keuPgState[key] = { page: 1, size: defSize, lastFilterKey: null };
+      }
+      const st = __keuPgState[key];
+      const fKey = opts && opts.filterKey !== undefined ? String(opts.filterKey) : '';
+      if (st.lastFilterKey !== null && st.lastFilterKey !== fKey) st.page = 1;
+      st.lastFilterKey = fKey;
+      __keuPgHandlers[key] = opts.rerender;
+      const total = rows.length;
+      const effSize = st.size >= 999999 ? Math.max(1, total) : Math.max(1, st.size);
+      const totalPages = Math.max(1, Math.ceil(total / effSize));
+      if (st.page > totalPages) st.page = totalPages;
+      if (st.page < 1) st.page = 1;
+      const start = (st.page - 1) * effSize;
+      const end = Math.min(total, start + effSize);
+      const items = rows.slice(start, end);
+
+      let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
+      if (!bar && opts.tbodyId) {
+        const tb = document.getElementById(opts.tbodyId);
+        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        if (wrap) {
+          bar = document.createElement('div');
+          bar.id = 'pgBar_' + key;
+          bar.className = 'pt-2.5 mt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]';
+          wrap.insertAdjacentElement('afterend', bar);
+        }
+      }
+      if (bar) {
+        const curOpt = st.size >= 999999 ? 'ALL' : String(st.size);
+        const winStart = Math.max(1, st.page - 2);
+        const winEnd = Math.min(totalPages, winStart + 4);
+        let pBtns = '';
+        for (let p = winStart; p <= winEnd; p++) {
+          pBtns += `<button type="button" onclick="__pgGoKeu('${key}',${p})" class="px-2 py-1 rounded border text-[11px] ${p === st.page ? 'bg-emerald-700 text-white border-emerald-700 font-bold' : 'bg-white border-slate-200 hover:bg-slate-100'}">${p}</button>`;
+        }
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>Halaman <strong class="text-slate-800">${st.page}</strong>/${totalPages} &bull; Baris <strong>${total ? start + 1 : 0}&ndash;${end}</strong> dari <strong>${total}</strong> data</span>
+            <label class="inline-flex items-center gap-1">
+              <span>| Tampil:</span>
+              <select onchange="__pgSizeKeu('${key}',this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+                ${['15','20','25','50','100','ALL'].map(v => `<option value="${v}" ${curOpt === v ? 'selected' : ''}>${v === 'ALL' ? 'Semua' : v}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="__pgGoKeu('${key}',1)" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&laquo;</button>
+            <button type="button" onclick="__pgGoKeu('${key}',${st.page - 1})" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&lsaquo;</button>
+            ${pBtns}
+            <button type="button" onclick="__pgGoKeu('${key}',${st.page + 1})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&rsaquo;</button>
+            <button type="button" onclick="__pgGoKeu('${key}',${totalPages})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&raquo;</button>
+          </div>
+        `;
+      }
+      return items;
+    }
+    window.__pgSizeKeu = function (key, val) {
+      if (!__keuPgState[key]) __keuPgState[key] = { page: 1, size: 25, lastFilterKey: null };
+      __keuPgState[key].size = val === 'ALL' ? 999999 : (Number(val) || 25);
+      __keuPgState[key].page = 1;
+      try { localStorage.setItem('ALQALAM_PG_KEU_' + key, val); } catch (e) {}
+      if (typeof __keuPgHandlers[key] === 'function') __keuPgHandlers[key]();
+    };
+    window.__pgGoKeu = function (key, page) {
+      if (!__keuPgState[key]) return;
+      __keuPgState[key].page = Math.max(1, Number(page) || 1);
+      if (typeof __keuPgHandlers[key] === 'function') __keuPgHandlers[key]();
+    };
     let laporanTab = 'aktivitas';
     let pencairanFilter = 'SIAP';
 
@@ -2279,7 +2367,8 @@
 
       const selId = document.getElementById('bukuAkunSelect')?.value || (ledger.allAccounts[0]?.ID_Akun || '');
       const { acc, rows } = buildAccountLedgerRows(selId, ledger);
-      document.getElementById('bukuPembantuTableBody').innerHTML = rows.length ? rows.map(r => `
+      const pageRows = applyKeuTablePagination('bukuPembantu', rows, { tbodyId: 'bukuPembantuTableBody', filterKey: `${selId}|${rows.length}`, rerender: renderKasBankView });
+      document.getElementById('bukuPembantuTableBody').innerHTML = pageRows.length ? pageRows.map(r => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-3 whitespace-nowrap">
             <div class="font-bold">${escHtml(r.Tanggal)}</div>
@@ -2523,7 +2612,8 @@
         return true;
       });
 
-      document.getElementById('pencairanTableBody').innerHTML = list.length ? list.map(d => {
+      const pageList = applyKeuTablePagination('pencairan', list, { tbodyId: 'pencairanTableBody', filterKey: `${pencairanFilter}|${q}|${list.length}`, rerender: renderPencairanView });
+      document.getElementById('pencairanTableBody').innerHTML = pageList.length ? pageList.map(d => {
         const st = d.Status_Pencairan || '-';
         const badgeCls = st === 'Dicairkan' ? 'bg-emerald-100 text-emerald-800'
           : (st === 'Sebagian Dicairkan' ? 'bg-teal-100 text-teal-800'
@@ -2858,10 +2948,12 @@
         return true;
       });
 
-      const totalPages = Math.max(1, Math.ceil(list.length / TRX_PAGE_SIZE));
+      const effSize = getKeuTrxPageSize(list.length);
+      const totalPages = Math.max(1, Math.ceil(list.length / effSize));
       if (trxPage > totalPages) trxPage = totalPages;
-      const start = (trxPage - 1) * TRX_PAGE_SIZE;
-      const slice = list.slice(start, start + TRX_PAGE_SIZE);
+      if (trxPage < 1) trxPage = 1;
+      const start = (trxPage - 1) * effSize;
+      const slice = list.slice(start, start + effSize);
 
       document.getElementById('trxTableBody').innerHTML = slice.length ? slice.map(e => {
         const jnsCls = e.Jenis === 'PENERIMAAN' ? 'text-emerald-700' : (e.Jenis === 'MUTASI' ? 'text-sky-700' : 'text-rose-600');
@@ -2900,12 +2992,29 @@
         `;
       }).join('') : `<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada transaksi pada filter ini.</td></tr>`;
 
+      const curTrxOpt = trxPageSize >= 999999 ? 'ALL' : String(trxPageSize);
+      const winStart = Math.max(1, trxPage - 2);
+      const winEnd = Math.min(totalPages, winStart + 4);
+      let trxPageBtns = '';
+      for (let p = winStart; p <= winEnd; p++) {
+        trxPageBtns += `<button type="button" onclick="__goKeuTrxPage(${p})" class="px-2 py-1 rounded border text-[11px] ${p === trxPage ? 'bg-emerald-700 text-white border-emerald-700 font-bold' : 'bg-white border-slate-200 hover:bg-slate-100'}">${p}</button>`;
+      }
       document.getElementById('trxPager').innerHTML = `
-        <div>Menampilkan ${list.length ? start + 1 : 0}-${Math.min(start + TRX_PAGE_SIZE, list.length)} dari ${list.length} transaksi</div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" ${trxPage <= 1 ? 'disabled' : ''} onclick="trxPage--;renderTransaksiView();" class="px-2.5 py-1 rounded-lg border bg-white disabled:opacity-40 font-bold">&lsaquo; Prev</button>
-          <span class="font-bold">Hal ${trxPage} / ${totalPages}</span>
-          <button type="button" ${trxPage >= totalPages ? 'disabled' : ''} onclick="trxPage++;renderTransaksiView();" class="px-2.5 py-1 rounded-lg border bg-white disabled:opacity-40 font-bold">Next &rsaquo;</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <span>Menampilkan ${list.length ? start + 1 : 0}-${Math.min(start + effSize, list.length)} dari <strong>${list.length}</strong> transaksi</span>
+          <label class="inline-flex items-center gap-1 text-slate-600">
+            <span>| Tampil:</span>
+            <select onchange="__setKeuTrxPageSize(this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+              ${['15','20','25','50','100','ALL'].map(v => `<option value="${v}" ${curTrxOpt === v ? 'selected' : ''}>${v === 'ALL' ? 'Semua' : v}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" ${trxPage <= 1 ? 'disabled' : ''} onclick="__goKeuTrxPage(1)" class="px-2 py-1 rounded border bg-white disabled:opacity-40 font-bold">&laquo;</button>
+          <button type="button" ${trxPage <= 1 ? 'disabled' : ''} onclick="__goKeuTrxPage(${trxPage - 1})" class="px-2 py-1 rounded border bg-white disabled:opacity-40 font-bold">&lsaquo;</button>
+          ${trxPageBtns}
+          <button type="button" ${trxPage >= totalPages ? 'disabled' : ''} onclick="__goKeuTrxPage(${trxPage + 1})" class="px-2 py-1 rounded border bg-white disabled:opacity-40 font-bold">&rsaquo;</button>
+          <button type="button" ${trxPage >= totalPages ? 'disabled' : ''} onclick="__goKeuTrxPage(${totalPages})" class="px-2 py-1 rounded border bg-white disabled:opacity-40 font-bold">&raquo;</button>
         </div>
       `;
     }
@@ -4213,7 +4322,8 @@
         if (!q) return true;
         return `${l.Timestamp} ${l.User_Pelaku} ${l.Aksi} ${l.Target_ID} ${l.Ringkasan} ${l.Detail_Perubahan}`.toLowerCase().includes(q);
       });
-      tbody.innerHTML = list.length ? list.map(l => `
+      const pageList = applyKeuTablePagination('keuAudit', list, { tbodyId: 'keuAuditLogBody', filterKey: `${q}|${list.length}`, rerender: renderKeuAuditLogTable });
+      tbody.innerHTML = pageList.length ? pageList.map(l => `
         <tr class="hover:bg-slate-50">
           <td class="py-1.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">${escHtml(l.Timestamp || '-')}</td>
           <td class="py-1.5 px-3 font-bold text-slate-800 whitespace-nowrap">${escHtml(l.User_Pelaku || '-')}</td>
