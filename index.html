@@ -110,6 +110,7 @@
           <button type="button" data-nav="transaksi" onclick="switchKeuView('transaksi')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
             <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i><span class="truncate">Transaksi Keuangan</span>
             <span id="navBadgePendingSetoran" class="hidden ml-auto px-1.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 font-extrabold text-[10px] shrink-0">0</span>
+            <span id="navBadgePendingMutasi" class="hidden px-1.5 py-0.5 rounded-full bg-rose-400 text-rose-950 font-extrabold text-[10px] shrink-0">0</span>
           </button>
           <button type="button" data-nav="coa" onclick="switchKeuView('coa')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
             <i data-lucide="folder-tree" class="w-4 h-4 shrink-0"></i><span>Master COA / Pos Akun</span>
@@ -384,6 +385,10 @@
                   <span>Setoran Kas Loket</span>
                   <span id="trxTabSetoranBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 text-[9px] font-extrabold">0</span>
                 </button>
+                <button type="button" id="trxTabMUTASI_SISWA" onclick="setTrxTab('MUTASI_SISWA')" class="px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1">
+                  <span>Clearance Mutasi</span>
+                  <span id="trxTabMutasiBadge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold">0</span>
+                </button>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="openBulkExpenseModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold flex items-center gap-1">
@@ -471,6 +476,39 @@
                     </tr>
                   </thead>
                   <tbody id="trxSetoranTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PANE APPROVAL CLEARANCE MUTASI SISWA (POS -> KEUANGAN -> SIS / REFUND PIMPINAN) -->
+            <div id="trxMutasiSiswaPane" class="hidden space-y-3">
+              <div id="trxMutasiKpiStrip" class="grid grid-cols-1 sm:grid-cols-4 gap-3"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="keuMutSearch" type="text" oninput="renderMutasiClearanceKeuPane()" placeholder="Cari siswa, NIS, ID mutasi, unit..." class="w-60 border border-slate-300 rounded-xl px-3 py-1.5 bg-white">
+                  <select id="keuMutStatusFilter" onchange="renderMutasiClearanceKeuPane()" class="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white font-semibold">
+                    <option value="NEED_KEU">Perlu Approval Keuangan</option>
+                    <option value="Menunggu Approval Pimpinan (Refund)">Menunggu Approval Pimpinan (Refund)</option>
+                    <option value="DONE">Clearance Selesai / Terbit Surat</option>
+                    <option value="Menunggu Verifikasi POS">Masih di Loket POS</option>
+                    <option value="ALL">Semua Mutasi Keluar</option>
+                  </select>
+                </div>
+                <button type="button" onclick="reloadMutasiQueueKeuUI()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">Sync Antrean Mutasi SIS</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-emerald-900 text-white text-[10px] uppercase">
+                    <tr>
+                      <th class="py-2 px-3">ID &amp; Tgl Ajuan</th>
+                      <th class="py-2 px-3">Siswa &amp; Unit</th>
+                      <th class="py-2 px-3">Verifikasi POS &amp; Lampiran</th>
+                      <th class="py-2 px-3 text-right">Cut-Off / Kurang / Refund</th>
+                      <th class="py-2 px-3 text-center">Status &amp; Tindak Lanjut</th>
+                      <th class="py-2 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trxMutasiTableBody" class="divide-y divide-slate-100"></tbody>
                 </table>
               </div>
             </div>
@@ -1382,6 +1420,76 @@
     </div>
   </div>
 
+  <!-- MODAL APPROVAL CLEARANCE MUTASI KELUAR SISWA (KEUANGAN) -->
+  <div id="mutasiKeuModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden text-xs max-h-[92vh] flex flex-col">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-extrabold text-sm">Verifikasi &amp; Persetujuan Clearance Mutasi Siswa</h3>
+          <div id="mkmSub" class="text-[11px] text-emerald-200/90 mt-0.5">-</div>
+        </div>
+        <button type="button" onclick="closeModal('mutasiKeuModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 space-y-3.5">
+        <input type="hidden" id="mkmIdMutasi">
+        <div id="mkmInfoGrid" class="grid grid-cols-1 md:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3"></div>
+
+        <div class="space-y-1.5">
+          <div class="font-extrabold text-slate-800">Rincian Tagihan Usulan Cut-Off dari Loket POS</div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
+            <table class="w-full text-[11px] text-left">
+              <thead class="bg-slate-100 text-[10px] uppercase text-slate-600 sticky top-0">
+                <tr>
+                  <th class="py-1.5 px-2.5">Tagihan &amp; Periode</th>
+                  <th class="py-1.5 px-2.5 text-right">Sisa Dibatalkan (Cut-Off)</th>
+                  <th class="py-1.5 px-2.5 text-right">Sudah Terbayar</th>
+                </tr>
+              </thead>
+              <tbody id="mkmCutoffItemsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-3 rounded-2xl border border-amber-200 bg-amber-50/70">
+            <div class="text-[10px] font-bold uppercase text-amber-800">Tagihan Di-Cut-Off (Batal)</div>
+            <div id="mkmCutoffVal" class="text-base font-extrabold text-amber-950 mt-0.5">Rp 0</div>
+          </div>
+          <div class="p-3 rounded-2xl border border-rose-200 bg-rose-50/70">
+            <div class="text-[10px] font-bold uppercase text-rose-800">Sisa Tagihan Wajib Bayar</div>
+            <div id="mkmKurangVal" class="text-base font-extrabold text-rose-900 mt-0.5">Rp 0</div>
+          </div>
+          <div class="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/70">
+            <label for="mkmRefundInput" class="block text-[10px] font-bold uppercase text-emerald-800">Nominal Refund Disetujui (Rp)</label>
+            <input id="mkmRefundInput" type="number" min="0" step="1000" oninput="onMkmRefundChangeUI()" class="mt-1 w-full border border-emerald-300 rounded-xl px-2.5 py-1.5 font-extrabold text-right text-emerald-950 bg-white">
+          </div>
+        </div>
+
+        <div id="mkmRefundBankWrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl border border-indigo-200 bg-indigo-50/70">
+          <div>
+            <label for="mkmRefundAkun" class="block font-bold text-indigo-950 mb-1">Akun Rekening / Kas Sumber Refund *</label>
+            <select id="mkmRefundAkun" class="w-full border border-indigo-300 rounded-xl px-3 py-2 bg-white font-bold"></select>
+          </div>
+          <div class="text-[11px] text-indigo-900 flex items-center">
+            Karena terdapat nominal refund &gt; Rp 0, persetujuan ini otomatis membuat <strong>Pengajuan Refund ke Pimpinan Yayasan (HRIS Personal)</strong> sebelum surat mutasi dapat diterbitkan di SIS Utama.
+          </div>
+        </div>
+
+        <div>
+          <label for="mkmCatatanKeu" class="block font-bold text-slate-700 mb-1">Catatan Kepala Bagian Keuangan (atau alasan penolakan)</label>
+          <input id="mkmCatatanKeu" type="text" placeholder="Opsional jika disetujui; wajib diisi jika menolak ke loket POS..." class="w-full border border-slate-300 rounded-xl px-3 py-2">
+        </div>
+      </div>
+      <div id="mkmFooterActions" class="px-5 py-3 bg-slate-50 border-t flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button id="btnMkmReject" type="button" onclick="submitApproveMutasiKeuUI('REJECT')" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold">Tolak &amp; Kembalikan ke POS</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('mutasiKeuModal')" class="px-4 py-2 rounded-xl border font-bold">Tutup</button>
+          <button id="btnMkmApprove" type="button" onclick="submitApproveMutasiKeuUI('APPROVE')" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">Setujui Clearance Keuangan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_KEUANGAN_API_URL = 'https://script.google.com/macros/s/AKfycbwv1ZDXLkT2b8oGdPkg_OplgtRJqsP4WXuNWQd6CNavXo5HJoZ2gmGwjihAXxGHq32S/exec';
     const STORAGE_KEU_API = 'ALQALAM_KEUANGAN_API_URL_V1';
@@ -1410,6 +1518,8 @@
       arkasConnected: false,
       arkasBosTransactions: [],
       arkasBosPaguList: [],
+      mutasiConnected: false,
+      mutasiQueue: [],
       activeTA: '2026/2027',
       academicYearsList: ['2026/2027'],
       accounts: [],
@@ -1842,6 +1952,17 @@
       if (tabSetBadge) {
         tabSetBadge.innerText = pendingSetoranCnt;
         tabSetBadge.classList.toggle('hidden', pendingSetoranCnt <= 0);
+      }
+      const pendingMutCnt = (keuState.mutasiQueue || []).filter(m => m.Jenis_Mutasi === 'KELUAR' && m.Status_Mutasi === 'Menunggu Approval Keuangan').length;
+      const navMutBadge = document.getElementById('navBadgePendingMutasi');
+      if (navMutBadge) {
+        navMutBadge.innerText = pendingMutCnt;
+        navMutBadge.classList.toggle('hidden', pendingMutCnt <= 0);
+      }
+      const tabMutBadge = document.getElementById('trxTabMutasiBadge');
+      if (tabMutBadge) {
+        tabMutBadge.innerText = pendingMutCnt;
+        tabMutBadge.classList.toggle('hidden', pendingMutCnt <= 0);
       }
     }
 
@@ -3346,7 +3467,7 @@
 
     function renderTransaksiView() {
       const ledger = computeConsolidatedLedger(false);
-      const tabIds = ['ALL', 'POS_SISWA', 'ANGGARAN', 'NON_ANGGARAN', 'PENERIMAAN_LAIN', 'MUTASI', 'SETORAN_LOKET'];
+      const tabIds = ['ALL', 'POS_SISWA', 'ANGGARAN', 'NON_ANGGARAN', 'PENERIMAAN_LAIN', 'MUTASI', 'SETORAN_LOKET', 'MUTASI_SISWA'];
       tabIds.forEach(t => {
         const el = document.getElementById('trxTab' + t);
         if (el) {
@@ -3355,12 +3476,19 @@
       });
 
       const isSetoranTab = trxTab === 'SETORAN_LOKET';
-      document.getElementById('trxLedgerControlsWrap')?.classList.toggle('hidden', isSetoranTab);
-      document.getElementById('trxLedgerTableWrap')?.classList.toggle('hidden', isSetoranTab);
-      document.getElementById('trxPager')?.classList.toggle('hidden', isSetoranTab);
+      const isMutasiTab = trxTab === 'MUTASI_SISWA';
+      const hideLedger = isSetoranTab || isMutasiTab;
+      document.getElementById('trxLedgerControlsWrap')?.classList.toggle('hidden', hideLedger);
+      document.getElementById('trxLedgerTableWrap')?.classList.toggle('hidden', hideLedger);
+      document.getElementById('trxPager')?.classList.toggle('hidden', hideLedger);
       document.getElementById('trxSetoranLoketPane')?.classList.toggle('hidden', !isSetoranTab);
+      document.getElementById('trxMutasiSiswaPane')?.classList.toggle('hidden', !isMutasiTab);
       if (isSetoranTab) {
         renderSetoranLoketPane(ledger);
+        return;
+      }
+      if (isMutasiTab) {
+        renderMutasiClearanceKeuPane();
         return;
       }
 
@@ -3696,6 +3824,193 @@
         renderCurrentView();
         alert('Batch setoran ditolak & dikembalikan ke antrean Kas Loket POS.');
       } catch (err) { alert(err.message || err); }
+    }
+
+    async function reloadMutasiQueueKeuUI() {
+      try {
+        const res = await callKeuApi('getMutasiQueueKeuangan', []);
+        if (Array.isArray(res.mutasiQueue)) keuState.mutasiQueue = res.mutasiQueue;
+        keuState.mutasiConnected = !!res.mutasiConnected;
+        updateConnIndicators();
+        renderMutasiClearanceKeuPane();
+      } catch (err) { alert(err.message || err); }
+    }
+
+    function renderMutasiClearanceKeuPane() {
+      const all = (keuState.mutasiQueue || []).filter(m => String(m.Jenis_Mutasi || 'KELUAR') === 'KELUAR');
+      const cntNeed = all.filter(m => m.Status_Mutasi === 'Menunggu Approval Keuangan').length;
+      const cntRefundWait = all.filter(m => m.Status_Mutasi === 'Menunggu Approval Pimpinan (Refund)').length;
+      const cntPosWait = all.filter(m => m.Status_Mutasi === 'Menunggu Verifikasi POS').length;
+      const cntDone = all.filter(m => String(m.Status_Mutasi || '').indexOf('Clearance Selesai') >= 0 || m.Status_Mutasi === 'Selesai (Sudah Pindah)').length;
+
+      const kpiBox = document.getElementById('trxMutasiKpiStrip');
+      if (kpiBox) {
+        kpiBox.innerHTML = `
+          <div class="p-3 rounded-2xl border border-rose-200 bg-rose-50/70"><div class="text-[10px] font-bold uppercase text-rose-800">Perlu Approval Keuangan</div><div class="text-xl font-extrabold text-rose-950 mt-0.5">${cntNeed} siswa</div></div>
+          <div class="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/70"><div class="text-[10px] font-bold uppercase text-indigo-800">Menunggu Pimpinan (Refund)</div><div class="text-xl font-extrabold text-indigo-950 mt-0.5">${cntRefundWait} siswa</div></div>
+          <div class="p-3 rounded-2xl border border-amber-200 bg-amber-50/70"><div class="text-[10px] font-bold uppercase text-amber-800">Antrean di Loket POS</div><div class="text-xl font-extrabold text-amber-950 mt-0.5">${cntPosWait} siswa</div></div>
+          <div class="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/70"><div class="text-[10px] font-bold uppercase text-emerald-800">Clearance Selesai</div><div class="text-xl font-extrabold text-emerald-900 mt-0.5">${cntDone} siswa</div></div>
+        `;
+      }
+
+      const q = String(document.getElementById('keuMutSearch')?.value || '').trim().toLowerCase();
+      const stF = document.getElementById('keuMutStatusFilter')?.value || 'NEED_KEU';
+
+      const rows = all.filter(m => {
+        if (stF === 'NEED_KEU') {
+          if (m.Status_Mutasi !== 'Menunggu Approval Keuangan') return false;
+        } else if (stF === 'DONE') {
+          if (String(m.Status_Mutasi || '').indexOf('Clearance Selesai') === -1 && m.Status_Mutasi !== 'Selesai (Sudah Pindah)') return false;
+        } else if (stF !== 'ALL' && m.Status_Mutasi !== stF) {
+          return false;
+        }
+        if (q) {
+          const hay = `${m.ID_Mutasi} ${m.Nama_Lengkap} ${m.NIS} ${m.Unit_Sekolah} ${m.Sekolah_Asal_Tujuan}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('trxMutasiTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = rows.length ? rows.map(m => {
+        const st = String(m.Status_Mutasi || '');
+        const badgeCls = st === 'Menunggu Approval Keuangan'
+          ? 'bg-rose-100 text-rose-800'
+          : (st.indexOf('Clearance Selesai') >= 0 || st.indexOf('Selesai') >= 0 ? 'bg-emerald-100 text-emerald-800' : (st.indexOf('Refund') >= 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-900'));
+        const needAction = st === 'Menunggu Approval Keuangan';
+        const suratHtml = m.Url_Surat_Ortu ? `<a href="${escHtml(m.Url_Surat_Ortu)}" target="_blank" class="text-[10px] font-bold text-sky-700 hover:underline">Lihat Surat Ortu</a>` : '';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 whitespace-nowrap">
+              <div class="font-mono font-bold text-emerald-950">${escHtml(m.ID_Mutasi)}</div>
+              <div class="text-[10px] text-slate-500">Efektif: ${escHtml(m.Tanggal_Efektif || '-')}</div>
+            </td>
+            <td class="py-2 px-3">
+              <div class="font-extrabold text-slate-900">${escHtml(m.Nama_Lengkap)}</div>
+              <div class="text-[10px] text-slate-500">NIS ${escHtml(m.NIS || '-')} &bull; ${escHtml(m.Unit_Sekolah)} (${escHtml(m.Tingkat_Kelas)})</div>
+            </td>
+            <td class="py-2 px-3">
+              <div class="font-semibold text-slate-700">POS: ${escHtml(m.Pos_By || '-')} ${m.Pos_At ? '(' + escHtml(m.Pos_At) + ')' : ''}</div>
+              <div class="text-[10px] text-slate-500">${suratHtml} ${m.Catatan_Pos ? '• ' + escHtml(m.Catatan_Pos) : ''}</div>
+            </td>
+            <td class="py-2 px-3 text-right whitespace-nowrap text-[11px]">
+              <div>Cut-Off: <strong class="text-amber-800">${formatRp(m.Nominal_Cutoff_Batal || 0)}</strong></div>
+              <div>Kurang: <strong class="text-rose-700">${formatRp(m.Nominal_Bayar_Kurang || 0)}</strong> &bull; Refund: <strong class="text-emerald-700">${formatRp(m.Nominal_Refund || 0)}</strong></div>
+            </td>
+            <td class="py-2 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${badgeCls}">${escHtml(st)}</span>
+              ${m.No_Pengajuan_Refund ? `<div class="text-[10px] font-mono text-indigo-800 mt-0.5">${escHtml(m.No_Pengajuan_Refund)}</div>` : ''}
+            </td>
+            <td class="py-2 px-3 text-center whitespace-nowrap">
+              <button type="button" onclick="openMutasiKeuModal('${escHtml(m.ID_Mutasi)}')" class="px-3 py-1.5 rounded-xl font-bold text-[10px] ${needAction ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">${needAction ? 'Review &amp; Approve' : 'Detail'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">Tidak ada data clearance mutasi untuk filter ini.</td></tr>`;
+    }
+
+    function openMutasiKeuModal(idMutasi) {
+      const m = (keuState.mutasiQueue || []).find(x => x.ID_Mutasi === idMutasi);
+      if (!m) return;
+      document.getElementById('mkmIdMutasi').value = m.ID_Mutasi;
+      document.getElementById('mkmSub').textContent = `${m.Nama_Lengkap} (NIS ${m.NIS || '-'}) • ${m.Unit_Sekolah} • Status: ${m.Status_Mutasi}`;
+
+      document.getElementById('mkmInfoGrid').innerHTML = `
+        <div><div class="text-[10px] text-slate-400 font-bold uppercase">Tujuan &amp; Efektif</div><div class="font-bold text-slate-900 mt-0.5">${escHtml(m.Sekolah_Asal_Tujuan || '-')}</div><div class="text-[10px] text-slate-600">Efektif: ${escHtml(m.Tanggal_Efektif || '-')} &bull; Cut-off &gt; ${escHtml(m.Bulan_Cutoff_Tagihan || '-')}</div></div>
+        <div><div class="text-[10px] text-slate-400 font-bold uppercase">Approval Kepsek &amp; POS</div><div class="font-semibold text-slate-800 mt-0.5">Kepsek: ${escHtml(m.Kepsek_By || '-')}</div><div class="text-[10px] text-slate-600">POS: ${escHtml(m.Pos_By || '-')} ${m.Catatan_Pos ? '• ' + escHtml(m.Catatan_Pos) : ''}</div></div>
+        <div><div class="text-[10px] text-slate-400 font-bold uppercase">Surat Ortu</div><div class="mt-1">${m.Url_Surat_Ortu ? `<a href="${escHtml(m.Url_Surat_Ortu)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 font-bold text-[10px] inline-flex items-center gap-1 hover:bg-sky-200">Buka Lampiran Surat &rarr;</a>` : '<span class="text-slate-400">-</span>'}</div></div>
+      `;
+
+      let cutoffItems = [];
+      try {
+        const ring = JSON.parse(String(m.Pos_Ringkasan_JSON || '{}'));
+        if (Array.isArray(ring.cutoffItems)) cutoffItems = ring.cutoffItems;
+      } catch (e) {}
+
+      document.getElementById('mkmCutoffItemsBody').innerHTML = cutoffItems.length ? cutoffItems.map(it => `
+        <tr>
+          <td class="py-1.5 px-2.5 font-semibold text-slate-800">${escHtml(it.nama || '-')} <span class="text-slate-500">(${escHtml(it.periode || '-')})</span></td>
+          <td class="py-1.5 px-2.5 text-right font-bold text-amber-800">${formatRp(it.sisaDibatalkan || 0)}</td>
+          <td class="py-1.5 px-2.5 text-right font-bold text-emerald-700">${formatRp(it.sudahDibayar || 0)}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="3" class="py-4 text-center text-slate-400">Tidak ada tagihan yang diusulkan untuk di-cut-off.</td></tr>`;
+
+      document.getElementById('mkmCutoffVal').textContent = formatRp(m.Nominal_Cutoff_Batal || 0);
+      document.getElementById('mkmKurangVal').textContent = formatRp(m.Nominal_Bayar_Kurang || 0);
+      const refInp = document.getElementById('mkmRefundInput');
+      refInp.value = Math.round(Number(m.Nominal_Refund || 0));
+
+      const akunSel = document.getElementById('mkmRefundAkun');
+      const eligible = (keuState.accounts || []).filter(a => a.ID_Akun !== 'ACC-KAS-LOKET');
+      akunSel.innerHTML = eligible.map(a => `<option value="${escHtml(a.ID_Akun)}">${escHtml(a.Nama_Akun)} (${escHtml(a.Tipe_Akun)})</option>`).join('');
+      const bsi = eligible.find(a => a.ID_Akun === 'ACC-BSI-YYS') || eligible[0];
+      if (bsi) akunSel.value = bsi.ID_Akun;
+
+      const canAct = m.Status_Mutasi === 'Menunggu Approval Keuangan';
+      refInp.disabled = !canAct;
+      akunSel.disabled = !canAct;
+      document.getElementById('mkmCatatanKeu').value = m.Catatan_Keu || '';
+      document.getElementById('mkmCatatanKeu').disabled = !canAct;
+      document.getElementById('btnMkmReject')?.classList.toggle('hidden', !canAct);
+      document.getElementById('btnMkmApprove')?.classList.toggle('hidden', !canAct);
+
+      onMkmRefundChangeUI();
+      openModal('mutasiKeuModal');
+    }
+
+    function onMkmRefundChangeUI() {
+      const val = Number(document.getElementById('mkmRefundInput')?.value || 0);
+      document.getElementById('mkmRefundBankWrap')?.classList.toggle('hidden', val <= 0);
+      const btn = document.getElementById('btnMkmApprove');
+      if (btn) {
+        btn.textContent = val > 0 ? 'Setujui & Ajukan Refund ke Pimpinan' : 'Setujui Clearance Keuangan';
+      }
+    }
+
+    async function submitApproveMutasiKeuUI(decision) {
+      const idMutasi = document.getElementById('mkmIdMutasi')?.value;
+      const catatanKeu = document.getElementById('mkmCatatanKeu')?.value.trim() || '';
+      const refundVal = Number(document.getElementById('mkmRefundInput')?.value || 0);
+      const idAkunKasRefund = document.getElementById('mkmRefundAkun')?.value || '';
+      if (!idMutasi) return;
+      if (decision === 'REJECT' && !catatanKeu) {
+        alert('Isi catatan alasan penolakan agar Kasir POS dapat memperbaikinya.');
+        return;
+      }
+      const btnApp = document.getElementById('btnMkmApprove');
+      const btnRej = document.getElementById('btnMkmReject');
+      if (btnApp) btnApp.disabled = true;
+      if (btnRej) btnRej.disabled = true;
+      try {
+        const res = await callKeuApi('approveMutasiClearanceFromKeu', [{
+          idMutasi,
+          decision,
+          catatanKeu,
+          overrideRefundNominal: refundVal,
+          idAkunKasRefund,
+          actorName: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Kabag Keuangan'
+        }]);
+        if (Array.isArray(res.mutasiQueue)) keuState.mutasiQueue = res.mutasiQueue;
+        if (res.refundRecord && Array.isArray(keuState.pengajuanTransaksi)) {
+          keuState.pengajuanTransaksi.unshift(res.refundRecord);
+        }
+        closeModal('mutasiKeuModal');
+        updateConnIndicators();
+        renderCurrentView();
+        if (decision === 'REJECT') {
+          alert('Clearance mutasi ditolak dan dikembalikan ke Kasir POS.');
+        } else if (res.refundSubmitted) {
+          alert(`Clearance disetujui & Permohonan Refund (${res.refundRecord?.No_Pengajuan || ''}) telah dikirim ke Approval Pimpinan di HRIS Personal.`);
+        } else {
+          alert('Clearance Keuangan selesai! Tagihan cut-off POS sudah dieksekusi & SIS Utama siap menerbitkan Surat Mutasi.');
+        }
+      } catch (err) {
+        alert(err.message || err);
+      } finally {
+        if (btnApp) btnApp.disabled = false;
+        if (btnRej) btnRej.disabled = false;
+      }
     }
 
     function openJournalModal(jenis, presetSumber) {
