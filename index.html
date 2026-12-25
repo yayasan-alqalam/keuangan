@@ -108,7 +108,8 @@
             <span id="navBadgePendingPencairan" class="hidden ml-auto px-1.5 py-0.5 rounded-full bg-rose-500 text-white font-extrabold text-[10px] shrink-0">0</span>
           </button>
           <button type="button" data-nav="transaksi" onclick="switchKeuView('transaksi')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
-            <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i><span>Transaksi Keuangan</span>
+            <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i><span class="truncate">Transaksi Keuangan</span>
+            <span id="navBadgePendingSetoran" class="hidden ml-auto px-1.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 font-extrabold text-[10px] shrink-0">0</span>
           </button>
           <button type="button" data-nav="coa" onclick="switchKeuView('coa')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
             <i data-lucide="folder-tree" class="w-4 h-4 shrink-0"></i><span>Master COA / Pos Akun</span>
@@ -379,6 +380,10 @@
                 <button type="button" id="trxTabNON_ANGGARAN" onclick="setTrxTab('NON_ANGGARAN')" class="px-2.5 py-1.5 rounded-lg transition">Non-Anggaran</button>
                 <button type="button" id="trxTabPENERIMAAN_LAIN" onclick="setTrxTab('PENERIMAAN_LAIN')" class="px-2.5 py-1.5 rounded-lg transition">Penerimaan Non-POS</button>
                 <button type="button" id="trxTabMUTASI" onclick="setTrxTab('MUTASI')" class="px-2.5 py-1.5 rounded-lg transition">Mutasi Kas</button>
+                <button type="button" id="trxTabSETORAN_LOKET" onclick="setTrxTab('SETORAN_LOKET')" class="px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1">
+                  <span>Setoran Kas Loket</span>
+                  <span id="trxTabSetoranBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 text-[9px] font-extrabold">0</span>
+                </button>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="openBulkExpenseModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold flex items-center gap-1">
@@ -393,11 +398,12 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 pb-1">
+            <div id="trxLedgerControlsWrap" class="flex flex-wrap items-center gap-1.5 pb-1">
               <input id="trxSearchInput" type="text" oninput="resetTrxPageAndRender()" placeholder="Cari bukti, jenis pengeluaran, uraian, unit..." class="w-60 border border-slate-300 rounded-xl px-3 py-1.5">
               <select id="trxSumberFilter" onchange="resetTrxPageAndRender()" class="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white font-semibold">
                 <option value="">Semua Sumber</option>
                 <option value="POS_SISWA">Otomatis POS Siswa</option>
+                <option value="POS_SETORAN">Mutasi Setoran Kas Loket</option>
                 <option value="ANGGARAN">Pencairan RKAS Anggaran</option>
                 <option value="NON_ANGGARAN">Pengeluaran Non-Anggaran</option>
                 <option value="PENERIMAAN_LAIN">Penerimaan Non-POS</option>
@@ -416,7 +422,7 @@
               <select id="trxAkunFilter" onchange="resetTrxPageAndRender()" class="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white font-semibold"></select>
             </div>
 
-            <div class="overflow-x-auto">
+            <div id="trxLedgerTableWrap" class="overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b">
                   <tr>
@@ -434,6 +440,40 @@
               </table>
             </div>
             <div id="trxPager" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500"></div>
+
+            <!-- PANE VERIFIKASI SETORAN KAS LOKET POS -->
+            <div id="trxSetoranLoketPane" class="hidden space-y-3">
+              <div id="trxSetoranKpiStrip" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="keuSetoranSearch" type="text" oninput="renderSetoranLoketPane()" placeholder="Cari no setoran, penyetor, ref, mutasi..." class="w-60 border border-slate-300 rounded-xl px-3 py-1.5 bg-white">
+                  <select id="keuSetoranStatusFilter" onchange="renderSetoranLoketPane()" class="border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white font-semibold">
+                    <option value="">Semua Status</option>
+                    <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+                    <option value="Sudah Diterima">Sudah Diterima Keuangan</option>
+                    <option value="Ditolak Keuangan">Ditolak Keuangan</option>
+                    <option value="Dibatalkan">Dibatalkan</option>
+                  </select>
+                </div>
+                <button type="button" onclick="reloadKeuanganData(true, true)" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">Sync Data Setoran POS</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-emerald-900 text-white text-[10px] uppercase">
+                    <tr>
+                      <th class="py-2 px-3">No. Setoran &amp; Tgl</th>
+                      <th class="py-2 px-3">Periode &amp; Jml Kwitansi</th>
+                      <th class="py-2 px-3 text-right">Total Tunai</th>
+                      <th class="py-2 px-3">Tujuan &amp; Ref Setor</th>
+                      <th class="py-2 px-3">Kasir Penyetor</th>
+                      <th class="py-2 px-3 text-center">Status &amp; No. Mutasi</th>
+                      <th class="py-2 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trxSetoranTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1277,6 +1317,71 @@
     </form>
   </div>
 
+  <!-- MODAL VERIFIKASI & TERIMA SETORAN KAS LOKET POS -->
+  <div id="acceptCashDepositModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+    <form onsubmit="submitAcceptCashDepositKeu(event)" class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden text-xs">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-sm">Verifikasi &amp; Terima Setoran Kas Loket</h3>
+          <div class="text-[11px] text-emerald-200/90 mt-0.5">Otomatis mencatat MUTASI dari Kas Loket Kasir (POS) ke akun tujuan.</div>
+        </div>
+        <button type="button" onclick="closeModal('acceptCashDepositModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <input id="acdSetoranId" type="hidden">
+        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div id="acdNoSetoran" class="font-mono font-extrabold text-emerald-950 text-sm">-</div>
+            <div id="acdMeta" class="text-[11px] text-slate-600 mt-0.5">-</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] font-bold text-emerald-700">Nominal Disetorkan</div>
+            <div id="acdNominal" class="text-lg font-extrabold text-emerald-900">Rp 0</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Tanggal Mutasi Masuk *</label>
+            <input id="acdTanggal" type="date" required class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Akun Kas / Bank Penerima *</label>
+            <select id="acdTargetAkun" required class="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white font-bold"></select>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">No. Ref / Slip Bank</label>
+          <input id="acdNoRef" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Catatan Verifikasi Keuangan</label>
+          <input id="acdCatatan" type="text" placeholder="Uang tunai dihitung fisik sesuai / slip bank terverifikasi" class="w-full border border-slate-300 rounded-xl px-3 py-2">
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeModal('acceptCashDepositModal')" class="px-4 py-2 rounded-xl border font-bold">Batal</button>
+        <button id="btnSubmitAcceptCashDep" type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">Terima &amp; Catat Mutasi</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL RINCIAN KWITANSI SETORAN KAS LOKET -->
+  <div id="keuDepositDetailModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden text-xs max-h-[88vh] flex flex-col">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="kddTitle" class="font-extrabold text-sm">Rincian Kwitansi Setoran Kas Loket</h3>
+          <div id="kddSub" class="text-[11px] text-emerald-200/90 mt-0.5">-</div>
+        </div>
+        <button type="button" onclick="closeModal('keuDepositDetailModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="kddBody" class="p-5 overflow-y-auto flex-1 space-y-3"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t flex justify-end shrink-0">
+        <button type="button" onclick="closeModal('keuDepositDetailModal')" class="px-4 py-2 rounded-xl border font-bold">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_KEUANGAN_API_URL = 'https://script.google.com/macros/s/AKfycbwv1ZDXLkT2b8oGdPkg_OplgtRJqsP4WXuNWQd6CNavXo5HJoZ2gmGwjihAXxGHq32S/exec';
     const STORAGE_KEU_API = 'ALQALAM_KEUANGAN_API_URL_V1';
@@ -1294,6 +1399,7 @@
       keuanganSpreadsheetUrl: '',
       posConnected: false,
       posTransactions: [],
+      posDeposits: [],
       posTotalPiutang: 0,
       anggaranConnected: false,
       anggaranDisbursements: [],
@@ -1725,6 +1831,18 @@
       setInd('dotAngConn', 'lblAngConn', keuState.anggaranConnected, `Anggaran: ${ppaAprCnt} PPA • ${angReadyCnt + naReadyCnt} siap cair`, 'Anggaran: Belum terhubung');
       setInd('dotHrisConn', 'lblHrisConn', keuState.hrisConnected, `HRIS: ${keuState.hrisPayrollBatches.length} gaji`, 'HRIS: Belum terhubung');
       setInd('dotArkasConn', 'lblArkasConn', keuState.arkasConnected, `BOS: ${(keuState.arkasBosTransactions || []).length} BKU sync`, 'ARKAS BOS: Belum terhubung');
+
+      const pendingSetoranCnt = (keuState.posDeposits || []).filter(d => String(d.Status_Setoran || '').trim() === 'Menunggu Verifikasi').length;
+      const navSetBadge = document.getElementById('navBadgePendingSetoran');
+      if (navSetBadge) {
+        navSetBadge.innerText = pendingSetoranCnt;
+        navSetBadge.classList.toggle('hidden', pendingSetoranCnt <= 0);
+      }
+      const tabSetBadge = document.getElementById('trxTabSetoranBadge');
+      if (tabSetBadge) {
+        tabSetBadge.innerText = pendingSetoranCnt;
+        tabSetBadge.classList.toggle('hidden', pendingSetoranCnt <= 0);
+      }
     }
 
     function populateSelectors() {
@@ -1884,7 +2002,9 @@
         }
       }
       if (m.indexOf('cash') >= 0 || m.indexOf('tunai') >= 0 || h.indexOf('tunai') >= 0 || h.indexOf('kas') >= 0) {
-        return accounts.find(a => a.Tipe_Akun === 'Kas Tunai') || accounts[0] || null;
+        const loketAcc = accounts.find(a => a.ID_Akun === 'ACC-KAS-LOKET');
+        if (loketAcc && (m.indexOf('cash') >= 0 || m.indexOf('tunai') >= 0 || h.indexOf('loket') >= 0)) return loketAcc;
+        return loketAcc || accounts.find(a => a.Tipe_Akun === 'Kas Tunai') || accounts[0] || null;
       }
       return accounts.find(a => a.Tipe_Akun === 'Bank') || accounts[0] || null;
     }
@@ -1905,9 +2025,17 @@
 
       const entries = [];
 
-      // 1. Transaksi POS Siswa -> Otomatis PENERIMAAN ke Kas/Bank
+      // 1. Transaksi POS Siswa -> Cash ke ACC-KAS-LOKET, Transfer Bank langsung ke Bank tujuan
       (keuState.posTransactions || []).forEach(p => {
-        const targetAcc = resolveAccountMatch(accounts, p.Bank_Rekening, p.Metode_Bayar);
+        const isPosCash = (() => {
+          const mm = String(p.Metode_Bayar || '').trim().toLowerCase();
+          if (!mm) return true;
+          if (mm.indexOf('transfer') >= 0 || mm.indexOf('bank') >= 0 || mm.indexOf('qris') >= 0 || mm.indexOf('va') >= 0) return false;
+          return mm.indexOf('cash') >= 0 || mm.indexOf('tunai') >= 0 || mm === 'kas';
+        })();
+        const targetAcc = isPosCash
+          ? (accounts.find(a => a.ID_Akun === 'ACC-KAS-LOKET') || resolveAccountMatch(accounts, p.Bank_Rekening, p.Metode_Bayar))
+          : resolveAccountMatch(accounts, p.Bank_Rekening, p.Metode_Bayar);
         entries.push({
           ID: p.ID_Transaksi,
           No_Bukti: p.No_Kwitansi,
@@ -2031,7 +2159,7 @@
           No_Ref: j.No_Ref,
           Jenis_Pengeluaran: j.Jenis_Pengeluaran || '',
           Disetujui_Oleh: j.Disetujui_Oleh || '',
-          Editable: true
+          Editable: j.Sumber_Modul !== 'POS_SETORAN'
         });
       });
 
@@ -2075,6 +2203,18 @@
     function getBankVisualThemeUI(acc) {
       const name = String(acc?.Nama_Akun || '').toLowerCase();
       const tipe = String(acc?.Tipe_Akun || '').toLowerCase();
+      const isLoket = acc?.ID_Akun === 'ACC-KAS-LOKET' || name.indexOf('loket') >= 0;
+      if (isLoket) {
+        return {
+          brand: 'KAS LOKET',
+          cardCls: 'border-amber-300 bg-gradient-to-br from-amber-50/90 via-white to-emerald-50/70 hover:border-amber-500',
+          headerCls: 'bg-gradient-to-r from-emerald-950 via-teal-900 to-amber-700',
+          badgeCls: 'bg-amber-100 text-amber-950 border border-amber-300',
+          saldoCls: 'text-emerald-950',
+          iconWrapCls: 'bg-gradient-to-br from-amber-500 to-emerald-700 text-white shadow-sm',
+          svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`
+        };
+      }
       const isCash = tipe.indexOf('tunai') >= 0 || tipe.indexOf('kas') >= 0 || (name.indexOf('kas') >= 0 && name.indexOf('bank') < 0 && name.indexOf('bsi') < 0 && name.indexOf('bca') < 0 && name.indexOf('bri') < 0 && name.indexOf('bni') < 0 && name.indexOf('mandiri') < 0);
 
       if (isCash) {
@@ -3100,6 +3240,7 @@
       const s = String(sumber || 'MANUAL');
       const map = {
         POS_SISWA: { label: 'POS Siswa', cls: 'bg-sky-100 text-sky-800' },
+        POS_SETORAN: { label: 'Setoran Kas Loket', cls: 'bg-amber-100 text-amber-900' },
         ANGGARAN: { label: 'RKAS Anggaran', cls: 'bg-amber-100 text-amber-800' },
         ANGGARAN_CAIR: { label: 'Pencairan RKAS', cls: 'bg-amber-100 text-amber-800' },
         NON_ANGGARAN: { label: 'Non-Anggaran', cls: 'bg-rose-100 text-rose-800' },
@@ -3205,13 +3346,23 @@
 
     function renderTransaksiView() {
       const ledger = computeConsolidatedLedger(false);
-      const tabIds = ['ALL', 'POS_SISWA', 'ANGGARAN', 'NON_ANGGARAN', 'PENERIMAAN_LAIN', 'MUTASI'];
+      const tabIds = ['ALL', 'POS_SISWA', 'ANGGARAN', 'NON_ANGGARAN', 'PENERIMAAN_LAIN', 'MUTASI', 'SETORAN_LOKET'];
       tabIds.forEach(t => {
         const el = document.getElementById('trxTab' + t);
         if (el) {
-          el.className = `px-2.5 py-1.5 rounded-lg transition ${trxTab === t ? 'bg-emerald-800 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`;
+          el.className = `px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1 ${trxTab === t ? 'bg-emerald-800 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`;
         }
       });
+
+      const isSetoranTab = trxTab === 'SETORAN_LOKET';
+      document.getElementById('trxLedgerControlsWrap')?.classList.toggle('hidden', isSetoranTab);
+      document.getElementById('trxLedgerTableWrap')?.classList.toggle('hidden', isSetoranTab);
+      document.getElementById('trxPager')?.classList.toggle('hidden', isSetoranTab);
+      document.getElementById('trxSetoranLoketPane')?.classList.toggle('hidden', !isSetoranTab);
+      if (isSetoranTab) {
+        renderSetoranLoketPane(ledger);
+        return;
+      }
 
       const q = String(document.getElementById('trxSearchInput')?.value || '').trim().toLowerCase();
       const smb = document.getElementById('trxSumberFilter')?.value || '';
@@ -3283,8 +3434,8 @@
             </td>
             <td class="py-2 px-3 text-right font-extrabold whitespace-nowrap ${jnsCls}">${formatRp(e.Nominal)}</td>
             <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
-              ${e.Editable ? `<button type="button" onclick="printJournalVoucher('${escHtml(e.ID)}')" class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">Bukti</button>` : ''}
-              ${e.Editable ? `<button type="button" onclick="deleteJournalUI('${escHtml(e.ID)}')" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">Hapus</button>` : '<span class="text-[10px] text-slate-400">Auto</span>'}
+              ${(e.Editable || e.Sumber === 'POS_SETORAN') ? `<button type="button" onclick="printJournalVoucher('${escHtml(e.ID)}')" class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">Bukti</button>` : ''}
+              ${e.Editable ? `<button type="button" onclick="deleteJournalUI('${escHtml(e.ID)}')" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">Hapus</button>` : (e.Sumber === 'POS_SETORAN' ? '<span class="text-[10px] text-amber-700 font-bold">Terverifikasi</span>' : '<span class="text-[10px] text-slate-400">Auto</span>')}
             </td>
           </tr>
         `;
@@ -3315,6 +3466,236 @@
           <button type="button" ${trxPage >= totalPages ? 'disabled' : ''} onclick="__goKeuTrxPage(${totalPages})" class="px-2 py-1 rounded border bg-white disabled:opacity-40 font-bold">&raquo;</button>
         </div>
       `;
+    }
+
+    function renderSetoranLoketPane(preLedger) {
+      const ledger = preLedger || computeConsolidatedLedger(false);
+      const loketAcc = (ledger.allAccounts || []).find(a => a.ID_Akun === 'ACC-KAS-LOKET');
+      const saldoLoket = loketAcc ? Number(loketAcc.Saldo_Akhir || 0) : 0;
+
+      const deposits = keuState.posDeposits || [];
+      const waiting = deposits.filter(d => String(d.Status_Setoran || '').trim() === 'Menunggu Verifikasi');
+      const accepted = deposits.filter(d => String(d.Status_Setoran || '').trim() === 'Sudah Diterima');
+      const sumWait = waiting.reduce((a, b) => a + Number(b.Total_Nominal || 0), 0);
+      const sumAcc = accepted.reduce((a, b) => a + Number(b.Total_Nominal || 0), 0);
+
+      const kpiEl = document.getElementById('trxSetoranKpiStrip');
+      if (kpiEl) {
+        kpiEl.innerHTML = `
+          <div class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-950 to-teal-900 text-white shadow-sm">
+            <div class="text-[10px] font-bold text-amber-300 uppercase">Saldo Kas Loket Kasir (POS)</div>
+            <div class="text-lg font-extrabold mt-1">${formatRp(saldoLoket)}</div>
+            <div class="text-[10px] text-emerald-100/80 mt-0.5">Uang tunai Cash POS yang masih di loket kasir</div>
+          </div>
+          <div class="rounded-2xl p-3.5 bg-amber-50 border border-amber-200 text-amber-950 shadow-sm">
+            <div class="text-[10px] font-bold text-amber-800 uppercase">Menunggu Verifikasi Keuangan</div>
+            <div class="text-lg font-extrabold mt-1">${formatRp(sumWait)}</div>
+            <div class="text-[10px] text-amber-700 mt-0.5">${waiting.length} batch setoran siap diterima &amp; dimutasi</div>
+          </div>
+          <div class="rounded-2xl p-3.5 bg-white border border-emerald-200 shadow-sm">
+            <div class="text-[10px] font-bold text-emerald-700 uppercase">Total Setoran Diterima Keuangan</div>
+            <div class="text-lg font-extrabold text-emerald-900 mt-1">${formatRp(sumAcc)}</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">${accepted.length} batch sudah dimutasi ke Kas/Bank Yayasan</div>
+          </div>
+        `;
+      }
+
+      const q = String(document.getElementById('keuSetoranSearch')?.value || '').trim().toLowerCase();
+      const stFilt = String(document.getElementById('keuSetoranStatusFilter')?.value || '').trim();
+      const list = deposits.filter(d => {
+        if (stFilt && String(d.Status_Setoran || '').trim() !== stFilt) return false;
+        if (q) {
+          const hay = `${d.No_Setoran} ${d.Kasir_Penyetor} ${d.Nama_Akun_Tujuan} ${d.No_Ref_Setor} ${d.No_Bukti_Keu || ''}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+      const slice = applyKeuTablePagination('posSetoran', list, {
+        tbodyId: 'trxSetoranTableBody',
+        filterKey: `${q}|${stFilt}`,
+        rerender: () => renderSetoranLoketPane()
+      });
+      const tbody = document.getElementById('trxSetoranTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = slice.length ? slice.map(d => {
+        const st = String(d.Status_Setoran || '').trim();
+        const badgeCls = st === 'Sudah Diterima'
+          ? 'bg-emerald-100 text-emerald-800'
+          : (st === 'Menunggu Verifikasi' ? 'bg-amber-100 text-amber-900' : (st === 'Ditolak Keuangan' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-700'));
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 whitespace-nowrap">
+              <div class="font-mono font-extrabold text-emerald-950">${escHtml(d.No_Setoran)}</div>
+              <div class="text-[10px] text-slate-500">Tgl Setor: ${escHtml(d.Tanggal_Setoran)}</div>
+            </td>
+            <td class="py-2 px-3 whitespace-nowrap">
+              <div class="font-semibold text-slate-800">${escHtml(d.Periode_Mulai)} s/d ${escHtml(d.Periode_Selesai)}</div>
+              <div class="text-[10px] text-slate-500">${d.Jumlah_Kwitansi} kwitansi Cash</div>
+            </td>
+            <td class="py-2 px-3 text-right font-extrabold text-emerald-800 whitespace-nowrap">${formatRp(d.Total_Nominal)}</td>
+            <td class="py-2 px-3">
+              <div class="font-bold text-slate-800">${escHtml(d.Nama_Akun_Tujuan)}</div>
+              <div class="text-[10px] text-slate-500">Ref: ${escHtml(d.No_Ref_Setor || '-')}</div>
+            </td>
+            <td class="py-2 px-3 font-semibold text-slate-700">${escHtml(d.Kasir_Penyetor)}</td>
+            <td class="py-2 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${badgeCls}">${escHtml(st)}</span>
+              ${d.No_Bukti_Keu ? `<div class="text-[10px] font-mono text-emerald-800 mt-0.5">${escHtml(d.No_Bukti_Keu)}</div>` : ''}
+              ${d.Alasan_Tolak ? `<div class="text-[10px] text-rose-600 mt-0.5">${escHtml(d.Alasan_Tolak)}</div>` : ''}
+            </td>
+            <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+              <button type="button" onclick="openDepositDetailKeuModal('${escHtml(d.ID_Setoran)}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[10px]">Rincian</button>
+              ${st === 'Menunggu Verifikasi' ? `<button type="button" onclick="openAcceptDepositKeuModal('${escHtml(d.ID_Setoran)}')" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px]">Terima &amp; Catat Mutasi</button>` : ''}
+              ${st === 'Menunggu Verifikasi' ? `<button type="button" onclick="rejectCashDepositKeuUI('${escHtml(d.ID_Setoran)}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Tolak</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada pengajuan setoran kas tunai dari Kas Loket POS.</td></tr>`;
+    }
+
+    function openDepositDetailKeuModal(idSetoran) {
+      const d = (keuState.posDeposits || []).find(x => x.ID_Setoran === idSetoran);
+      if (!d) return;
+      document.getElementById('kddTitle').textContent = `Rincian Setoran ${d.No_Setoran}`;
+      document.getElementById('kddSub').textContent = `Tgl Setor ${d.Tanggal_Setoran} • Penyetor: ${d.Kasir_Penyetor} • Status: ${d.Status_Setoran}`;
+      const trxMap = {};
+      (keuState.posTransactions || []).forEach(t => { trxMap[String(t.ID_Transaksi)] = t; });
+      const ids = Array.isArray(d.ID_Transaksi_List) ? d.ID_Transaksi_List : [];
+      const kws = Array.isArray(d.No_Kwitansi_List) ? d.No_Kwitansi_List : [];
+
+      const rows = ids.map((id, idx) => {
+        const t = trxMap[String(id)];
+        return `
+          <tr class="border-b border-slate-100">
+            <td class="py-1.5 px-2 text-slate-500">${idx + 1}</td>
+            <td class="py-1.5 px-2 font-mono font-bold text-slate-800">${escHtml(t ? t.No_Kwitansi : (kws[idx] || id))}</td>
+            <td class="py-1.5 px-2">${escHtml(t ? t.Tanggal_Trx : '-')}</td>
+            <td class="py-1.5 px-2">${escHtml(t ? `${t.Nama_Siswa} (${t.Unit_Sekolah || '-'})` : 'Kwitansi POS')}</td>
+            <td class="py-1.5 px-2 text-right font-bold text-emerald-800">${t ? formatRp(t.Nominal) : '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('kddBody').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] text-slate-500 font-bold">Total Tunai</div>
+            <div class="font-extrabold text-emerald-900 mt-0.5">${formatRp(d.Total_Nominal)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] text-slate-500 font-bold">Jumlah Kwitansi</div>
+            <div class="font-extrabold text-slate-800 mt-0.5">${d.Jumlah_Kwitansi} kwitansi</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] text-slate-500 font-bold">Tujuan Setoran</div>
+            <div class="font-bold text-slate-800 mt-0.5">${escHtml(d.Nama_Akun_Tujuan)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[10px] text-slate-500 font-bold">No. Bukti Mutasi Keu</div>
+            <div class="font-mono font-bold text-emerald-800 mt-0.5">${escHtml(d.No_Bukti_Keu || '-')}</div>
+          </div>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
+              <tr>
+                <th class="py-1.5 px-2">#</th>
+                <th class="py-1.5 px-2">No. Kwitansi</th>
+                <th class="py-1.5 px-2">Tanggal</th>
+                <th class="py-1.5 px-2">Siswa &amp; Unit</th>
+                <th class="py-1.5 px-2 text-right">Nominal Cash</th>
+              </tr>
+            </thead>
+            <tbody>${rows || `<tr><td colspan="5" class="py-4 text-center text-slate-400">Detail kwitansi tidak tersedia.</td></tr>`}</tbody>
+          </table>
+        </div>
+      `;
+      openModal('keuDepositDetailModal');
+    }
+
+    function openAcceptDepositKeuModal(idSetoran) {
+      const d = (keuState.posDeposits || []).find(x => x.ID_Setoran === idSetoran);
+      if (!d) return;
+      document.getElementById('acdSetoranId').value = d.ID_Setoran;
+      document.getElementById('acdNoSetoran').textContent = d.No_Setoran;
+      document.getElementById('acdMeta').textContent = `${d.Jumlah_Kwitansi} kwitansi • Penyetor: ${d.Kasir_Penyetor} • Periode ${d.Periode_Mulai} s/d ${d.Periode_Selesai}`;
+      document.getElementById('acdNominal').textContent = formatRp(d.Total_Nominal);
+      document.getElementById('acdTanggal').value = d.Tanggal_Setoran || todayIsoWib();
+      document.getElementById('acdNoRef').value = d.No_Ref_Setor || d.No_Setoran;
+      document.getElementById('acdCatatan').value = d.Catatan || '';
+
+      const targetSel = document.getElementById('acdTargetAkun');
+      const eligible = (keuState.accounts || []).filter(a => a.ID_Akun !== 'ACC-KAS-LOKET');
+      targetSel.innerHTML = eligible.map(a => `<option value="${escHtml(a.ID_Akun)}">${escHtml(a.Nama_Akun)} (${escHtml(a.Tipe_Akun)})</option>`).join('');
+      const matchAcc = eligible.find(a => a.ID_Akun === d.ID_Akun_Tujuan)
+        || eligible.find(a => a.Nama_Akun.toLowerCase().indexOf(String(d.Nama_Akun_Tujuan || '').toLowerCase()) >= 0)
+        || eligible.find(a => a.ID_Akun === 'ACC-KAS-BEN')
+        || eligible[0];
+      if (matchAcc) targetSel.value = matchAcc.ID_Akun;
+      openModal('acceptCashDepositModal');
+    }
+
+    async function submitAcceptCashDepositKeu(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmitAcceptCashDep');
+      const oldTxt = btn ? btn.innerText : '';
+      if (btn) { btn.disabled = true; btn.innerText = 'Memproses...'; }
+      try {
+        const res = await callKeuApi('verifyAndAcceptCashDepositFromKeu', [{
+          idSetoran: document.getElementById('acdSetoranId').value,
+          action: 'TERIMA',
+          targetAccountId: document.getElementById('acdTargetAkun').value,
+          tanggalMutasi: document.getElementById('acdTanggal').value,
+          noRef: document.getElementById('acdNoRef').value.trim(),
+          catatan: document.getElementById('acdCatatan').value.trim(),
+          tahunAjaran: document.getElementById('globalTaFilter')?.value !== 'ALL' ? document.getElementById('globalTaFilter').value : keuState.activeTA,
+          actor: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Admin Keuangan'
+        }]);
+        if (res.journalRecord && !(keuState.journals || []).some(j => j.ID_Trx === res.journalRecord.ID_Trx)) {
+          keuState.journals.unshift(res.journalRecord);
+        }
+        if (Array.isArray(res.posDeposits)) {
+          keuState.posDeposits = res.posDeposits;
+        } else {
+          const hit = (keuState.posDeposits || []).find(x => x.ID_Setoran === document.getElementById('acdSetoranId').value);
+          if (hit && res.journalRecord) {
+            hit.Status_Setoran = 'Sudah Diterima';
+            hit.No_Bukti_Keu = res.journalRecord.No_Bukti;
+            hit.ID_Mutasi_Keu = res.journalRecord.ID_Trx;
+          }
+        }
+        closeModal('acceptCashDepositModal');
+        updateConnIndicators();
+        renderCurrentView();
+        alert(`Setoran kas loket diterima & mutasi ${res.journalRecord?.No_Bukti || ''} berhasil dicatat!`);
+      } catch (err) {
+        alert(err.message || err);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerText = oldTxt || 'Terima & Catat Mutasi'; }
+      }
+    }
+
+    async function rejectCashDepositKeuUI(idSetoran) {
+      const d = (keuState.posDeposits || []).find(x => x.ID_Setoran === idSetoran);
+      const reason = prompt(`Alasan menolak batch setoran ${d ? d.No_Setoran : idSetoran}?\n(Kwitansi akan otomatis dikembalikan ke Kasir POS untuk diajukan ulang.)`);
+      if (reason === null) return;
+      try {
+        const res = await callKeuApi('verifyAndAcceptCashDepositFromKeu', [{
+          idSetoran,
+          action: 'TOLAK',
+          alasanTolak: reason || 'Selisih fisik / bukti setoran belum sesuai',
+          actor: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Admin Keuangan'
+        }]);
+        if (Array.isArray(res.posDeposits)) {
+          keuState.posDeposits = res.posDeposits;
+        } else if (d) {
+          d.Status_Setoran = 'Ditolak Keuangan';
+          d.Alasan_Tolak = reason || 'Ditolak Keuangan';
+        }
+        updateConnIndicators();
+        renderCurrentView();
+        alert('Batch setoran ditolak & dikembalikan ke antrean Kas Loket POS.');
+      } catch (err) { alert(err.message || err); }
     }
 
     function openJournalModal(jenis, presetSumber) {
