@@ -104,7 +104,7 @@
             <i data-lucide="landmark" class="w-4 h-4 shrink-0"></i><span>Kas/Bank &amp; Mutasi</span>
           </button>
           <button type="button" data-nav="pencairan" onclick="switchKeuView('pencairan')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
-            <i data-lucide="hand-coins" class="w-4 h-4 shrink-0"></i><span class="truncate">Pencairan Anggaran</span>
+            <i data-lucide="hand-coins" class="w-4 h-4 shrink-0"></i><span class="truncate">Anggaran &amp; Transaksi</span>
             <span id="navBadgePendingPencairan" class="hidden ml-auto px-1.5 py-0.5 rounded-full bg-rose-500 text-white font-extrabold text-[10px] shrink-0">0</span>
           </button>
           <button type="button" data-nav="transaksi" onclick="switchKeuView('transaksi')" class="nav-btn w-full flex items-center justify-start text-left gap-2.5 px-3 py-2.5 rounded-xl transition">
@@ -319,38 +319,46 @@
           </div>
         </section>
 
-        <!-- ================= VIEW 2B: PENCAIRAN ANGGARAN DARI MODUL ANGGARAN ================= -->
+        <!-- ================= VIEW 2B: ANGGARAN APPROVED, PPD, NON-ANGGARAN & PENCAIRAN ================= -->
         <section id="view-pencairan" class="hidden space-y-4">
           <div id="pencairanKpiGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
               <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl font-bold">
-                <button type="button" id="penTabSiap" onclick="setPencairanFilter('SIAP')" class="px-3 py-1.5 rounded-lg transition">Siap Dicairkan</button>
-                <button type="button" id="penTabSebagian" onclick="setPencairanFilter('SEBAGIAN')" class="px-3 py-1.5 rounded-lg transition">Sebagian Dicairkan</button>
-                <button type="button" id="penTabLunas" onclick="setPencairanFilter('LUNAS')" class="px-3 py-1.5 rounded-lg transition">Sudah Lunas</button>
-                <button type="button" id="penTabMenunggu" onclick="setPencairanFilter('MENUNGGU')" class="px-3 py-1.5 rounded-lg transition">Menunggu Management</button>
-                <button type="button" id="penTabSemua" onclick="setPencairanFilter('ALL')" class="px-3 py-1.5 rounded-lg transition">Semua</button>
+                <button type="button" id="penTabPpaApproved" onclick="setPencairanFilter('PPA_APPROVED')" class="px-2.5 py-1.5 rounded-lg transition">1. PPA Approved (Buat PPD)</button>
+                <button type="button" id="penTabSiap" onclick="setPencairanFilter('SIAP')" class="px-2.5 py-1.5 rounded-lg transition">2. Siap Dicairkan</button>
+                <button type="button" id="penTabMenunggu" onclick="setPencairanFilter('MENUNGGU')" class="px-2.5 py-1.5 rounded-lg transition">3. Menunggu Approval</button>
+                <button type="button" id="penTabLunas" onclick="setPencairanFilter('LUNAS')" class="px-2.5 py-1.5 rounded-lg transition">4. Sudah Dicairkan</button>
+                <button type="button" id="penTabSemua" onclick="setPencairanFilter('ALL')" class="px-2.5 py-1.5 rounded-lg transition">Semua</button>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                <input id="penSearchInput" type="text" oninput="renderPencairanView()" placeholder="Cari no pengajuan, program, unit, pemohon..." class="w-56 border border-slate-300 rounded-xl px-3 py-1.5">
+                <input id="penSearchInput" type="text" oninput="renderPencairanView()" placeholder="Cari no pengajuan, PPD, program, uraian..." class="w-52 border border-slate-300 rounded-xl px-3 py-1.5">
+                <button type="button" onclick="openNonAnggaranRequestModal()" class="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold flex items-center gap-1">
+                  <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i><span>+ Ajukan Non-Anggaran</span>
+                </button>
                 <button type="button" onclick="reloadKeuanganData(true, true)" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-1">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Tarik Data Anggaran</span>
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Tarik Data</span>
                 </button>
               </div>
             </div>
+            <div id="ppdBatchBar" class="hidden p-2.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span class="text-sky-950">Centang PPA yang sudah disetujui Kabag SDM &amp; Direktur Eksekutif, lalu klik <strong>Buat PPD &amp; Ajukan ke Yayasan</strong> (<span id="ppdSelectedInfo" class="font-extrabold">0 dipilih</span>).</span>
+              <button type="button" id="btnCreatePpdBatch" onclick="submitCreatePpdBatchUI()" class="px-3.5 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold shadow-sm">Buat PPD &amp; Ajukan Yayasan</button>
+            </div>
             <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2">
-              <span><strong>Alur Pencairan Anggaran:</strong> Pengajuan dari Unit/Bidang yang sudah <strong>Disetujui Management</strong> dapat dicairkan <strong>Sebagian (Bertahap)</strong> atau <strong>Penuh</strong> dari Kas/Bank di sini dan otomatis sinkron ke Modul Anggaran serta Jurnal Kas.</span>
+              <span><strong>Alur:</strong> <strong>PPA Approved</strong> &rarr; Keuangan buat <strong>PPD</strong> &rarr; Approve <strong>Ketua I &amp; Ketua Umum</strong> (via HRIS Personal) &rarr; <strong>Siap Dicairkan</strong> &rarr; Cairkan Kas/Bank. Pengeluaran <strong>Non-Anggaran</strong> menunggu Approve Direktur &rarr; Ketua I &rarr; Ketua Umum sebelum dicairkan.</span>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b">
                   <tr>
-                    <th class="py-2 px-3">Pengajuan &amp; Tgl</th>
-                    <th class="py-2 px-3">Entitas / Unit &amp; Program RKAS</th>
-                    <th class="py-2 px-3 text-right">Disetujui Mgmt</th>
+                    <th class="py-2 px-2 text-center w-8"><input type="checkbox" onchange="toggleSelectAllPpaForPpd(this.checked)" title="Pilih semua PPA di halaman ini" class="rounded"></th>
+                    <th class="py-2 px-3">Pengajuan / PPD &amp; Tgl</th>
+                    <th class="py-2 px-3">Tipe, Entitas / Unit &amp; Rincian</th>
+                    <th class="py-2 px-3 text-right">Disetujui / Nominal</th>
                     <th class="py-2 px-3 text-right">Sudah Dicairkan</th>
                     <th class="py-2 px-3 text-right">Sisa Bisa Cair</th>
-                    <th class="py-2 px-3 text-center">Status</th>
+                    <th class="py-2 px-3 text-center">Status &amp; Jejak Approval</th>
                     <th class="py-2 px-3 text-center">Aksi</th>
                   </tr>
                 </thead>
@@ -380,7 +388,7 @@
                   <i data-lucide="users" class="w-3.5 h-3.5"></i><span>Tarik HRIS</span>
                 </button>
                 <button type="button" onclick="openJournalModal('PENERIMAAN', 'PENERIMAAN_LAIN')" class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold">+ Terima Non-POS</button>
-                <button type="button" onclick="openJournalModal('PENGELUARAN', 'NON_ANGGARAN')" class="px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold">+ Non-Anggaran</button>
+                <button type="button" onclick="openNonAnggaranRequestModal()" class="px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold">+ Ajukan Non-Anggaran</button>
                 <button type="button" onclick="openJournalModal('MUTASI', 'MUTASI')" class="px-2.5 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold">+ Mutasi Kas</button>
               </div>
             </div>
@@ -775,6 +783,79 @@
       <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
         <button type="button" onclick="closeModal('kasBankModal')" class="px-4 py-2 rounded-xl border font-bold">Batal</button>
         <button id="btnSaveKasBank" type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 text-white font-extrabold">Simpan Akun</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL PENGAJUAN NON-ANGGARAN (MULTI-ITEM -> APPROVAL PIMPINAN) -->
+  <div id="nonAnggaranReqModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+    <form onsubmit="submitNonAnggaranReqForm(event)" class="bg-white w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden text-xs max-h-[94vh] flex flex-col">
+      <div class="bg-rose-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-extrabold text-sm">Ajukan Pengeluaran Non-Anggaran (Approval Pimpinan)</h3>
+          <p class="text-[10px] text-rose-200">Masuk antrean HRIS Personal (Direktur &rarr; Ketua I &rarr; Ketua Umum) sebelum Kas/Bank dipotong.</p>
+        </div>
+        <button type="button" onclick="closeModal('nonAnggaranReqModal')" class="text-rose-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto flex-1">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">Tanggal Pengajuan</label>
+            <input id="naTanggal" type="date" required class="w-full border rounded-xl px-2.5 py-2">
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Entitas Pengelola</label>
+            <select id="naEntitas" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold">
+              <option value="Yayasan">Yayasan</option>
+              <option value="Management">Management</option>
+              <option value="Unit Sekolah">Unit Sekolah</option>
+              <option value="Koperasi">Koperasi</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Unit Sekolah</label>
+            <input id="naUnit" type="text" placeholder="- / SDIT / SMPIT" class="w-full border rounded-xl px-2.5 py-2">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">Sumber Kas / Bank</label>
+            <select id="naAkunKas" required class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold"></select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Pos Akun COA</label>
+            <select id="naCoa" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">Jenis Pengeluaran</label>
+            <select id="naJenis" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold"></select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Pihak / Penerima Dana</label>
+            <input id="naPihak" type="text" required placeholder="Nama Vendor / Penerima" class="w-full border rounded-xl px-2.5 py-2">
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Judul / Uraian Ringkas</label>
+          <input id="naUraian" type="text" required placeholder="Contoh: Perbaikan Darurat Atap Kelas &amp; Listrik" class="w-full border rounded-xl px-3 py-2">
+        </div>
+        <div class="border border-slate-200 rounded-2xl p-3 bg-slate-50/70 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-slate-800">Rincian Item &amp; Nominal (Ditampilkan di Approval Pimpinan)</span>
+            <button type="button" onclick="addNonAnggaranItemRow()" class="px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-[10px]">+ Tambah Item</button>
+          </div>
+          <div id="naItemsContainer" class="space-y-1.5"></div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-200 font-extrabold text-xs">
+            <span>TOTAL PENGAJUAN</span>
+            <span id="naTotalLabel" class="text-sm text-rose-700 font-mono">Rp 0</span>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('nonAnggaranReqModal')" class="px-4 py-2 rounded-xl border font-bold">Batal</button>
+        <button id="btnSubmitNaReq" type="submit" class="px-5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold">Ajukan ke Direktur &amp; Yayasan</button>
       </div>
     </form>
   </div>
@@ -1228,6 +1309,7 @@
       accounts: [],
       coaList: [],
       journals: [],
+      pengajuanTransaksi: [],
       users: [],
       auditLogs: [],
       settings: {}
@@ -1631,13 +1713,16 @@
         if (l) l.innerText = ok ? okTxt : failTxt;
       };
       setInd('dotPosConn', 'lblPosConn', keuState.posConnected, `POS: ${keuState.posTransactions.length} trx masuk`, 'POS: Belum terhubung');
-      const angReadyCnt = (keuState.anggaranDisbursements || []).filter(d => (d.Status_Pencairan === 'Disetujui Management' || d.Status_Pencairan === 'Sebagian Dicairkan') && Number(d.Sisa_Dicairkan || 0) > 0).length;
+      const ppaAprCnt = (keuState.anggaranDisbursements || []).filter(d => d.Status_Pencairan === 'Disetujui Management').length;
+      const angReadyCnt = (keuState.anggaranDisbursements || []).filter(d => (d.Status_Pencairan === 'Siap Dicairkan' || d.Status_Pencairan === 'Sebagian Dicairkan') && Number(d.Sisa_Dicairkan || 0) > 0).length;
+      const naReadyCnt = (keuState.pengajuanTransaksi || []).filter(p => p.Status_Approval === 'Siap Dicairkan').length;
+      const totalActionBadge = ppaAprCnt + angReadyCnt + naReadyCnt;
       const badgeEl = document.getElementById('navBadgePendingPencairan');
       if (badgeEl) {
-        badgeEl.innerText = angReadyCnt;
-        badgeEl.classList.toggle('hidden', angReadyCnt <= 0);
+        badgeEl.innerText = totalActionBadge;
+        badgeEl.classList.toggle('hidden', totalActionBadge <= 0);
       }
-      setInd('dotAngConn', 'lblAngConn', keuState.anggaranConnected, `Anggaran: ${angReadyCnt} siap cair`, 'Anggaran: Belum terhubung');
+      setInd('dotAngConn', 'lblAngConn', keuState.anggaranConnected, `Anggaran: ${ppaAprCnt} PPA • ${angReadyCnt + naReadyCnt} siap cair`, 'Anggaran: Belum terhubung');
       setInd('dotHrisConn', 'lblHrisConn', keuState.hrisConnected, `HRIS: ${keuState.hrisPayrollBatches.length} gaji`, 'HRIS: Belum terhubung');
       setInd('dotArkasConn', 'lblArkasConn', keuState.arkasConnected, `BOS: ${(keuState.arkasBosTransactions || []).length} BKU sync`, 'ARKAS BOS: Belum terhubung');
     }
@@ -2551,9 +2636,56 @@
 
     /* ================= VIEW 2B: PENCAIRAN ANGGARAN DARI MODUL ANGGARAN ================= */
 
+    let ppdSelectedIds = new Set();
+
     function setPencairanFilter(f) {
       pencairanFilter = f;
       renderPencairanView();
+    }
+
+    function toggleSelectPpaForPpd(id, checked) {
+      if (checked) ppdSelectedIds.add(id);
+      else ppdSelectedIds.delete(id);
+      updatePpdSelectionBar();
+    }
+
+    function toggleSelectAllPpaForPpd(checked) {
+      const checks = document.querySelectorAll('#pencairanTableBody input[data-ppd-chk]');
+      checks.forEach(c => {
+        const id = c.getAttribute('data-ppd-chk');
+        c.checked = !!checked;
+        if (checked) ppdSelectedIds.add(id);
+        else ppdSelectedIds.delete(id);
+      });
+      updatePpdSelectionBar();
+    }
+
+    function updatePpdSelectionBar() {
+      const info = document.getElementById('ppdSelectedInfo');
+      if (info) {
+        let sum = 0;
+        (keuState.anggaranDisbursements || []).forEach(d => {
+          if (ppdSelectedIds.has(d.ID_Pencairan)) sum += Number(d.Nominal_Disetujui || d.Nominal_Pengajuan || 0);
+        });
+        info.innerText = `${ppdSelectedIds.size} dipilih (${formatRp(sum)})`;
+      }
+    }
+
+    async function submitCreatePpdBatchUI() {
+      const ids = Array.from(ppdSelectedIds);
+      if (!ids.length) { alert('Centang minimal 1 PPA Approved terlebih dahulu.'); return; }
+      const btn = document.getElementById('btnCreatePpdBatch');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await callKeuApi('createPpdFromKeuangan', [{
+          ids,
+          actorName: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Keuangan'
+        }]);
+        ppdSelectedIds.clear();
+        alert(`PPD ${res.noPpd || ''} berhasil dibuat (${res.count} item) dan dikirim ke Ketua I Yayasan (HRIS Personal).`);
+        await reloadKeuanganData(false, true);
+      } catch (err) { alert(err.message || err); }
+      finally { if (btn) btn.disabled = false; }
     }
 
     function renderPencairanView() {
@@ -2561,98 +2693,263 @@
       const ent = document.getElementById('globalEntitasFilter')?.value || 'ALL';
       const q = String(document.getElementById('penSearchInput')?.value || '').trim().toLowerCase();
 
-      const allRaw = (keuState.anggaranDisbursements || []).filter(d => {
+      const allAng = (keuState.anggaranDisbursements || []).filter(d => {
         if (ta !== 'ALL' && d.Tahun_Ajaran && d.Tahun_Ajaran !== ta) return false;
         if (ent !== 'ALL' && d.Entitas_Pengelola && d.Entitas_Pengelola !== ent) return false;
         return true;
-      });
+      }).map(d => ({ ...d, _kind: 'ANGGARAN', _id: d.ID_Pencairan, _st: String(d.Status_Pencairan || '').trim() }));
 
-      const siapList = allRaw.filter(d => (d.Status_Pencairan === 'Disetujui Management' || d.Status_Pencairan === 'Sebagian Dicairkan') && Number(d.Sisa_Dicairkan || 0) > 0);
-      const tungguList = allRaw.filter(d => d.Status_Pencairan === 'Menunggu Management');
-      const lunasList = allRaw.filter(d => d.Status_Pencairan === 'Dicairkan');
+      const allNa = (keuState.pengajuanTransaksi || []).filter(p => {
+        if (ta !== 'ALL' && p.Tahun_Ajaran && p.Tahun_Ajaran !== ta) return false;
+        if (ent !== 'ALL' && p.Entitas_Pengelola && p.Entitas_Pengelola !== ent) return false;
+        if (String(p.Status_Approval || '').trim() === 'Dibatalkan') return false;
+        return true;
+      }).map(p => ({ ...p, _kind: 'NON_ANGGARAN', _id: p.ID_Pengajuan, _st: String(p.Status_Approval || '').trim() }));
 
-      const sumSiap = siapList.reduce((a, b) => a + Number(b.Sisa_Dicairkan || 0), 0);
-      const sumTunggu = tungguList.reduce((a, b) => a + Number(b.Nominal_Pengajuan || 0), 0);
-      const sumLunas = lunasList.reduce((a, b) => a + Number(b.Nominal_Dicairkan || b.Nominal || 0), 0);
+      const ppaApprovedList = allAng.filter(d => d._st === 'Disetujui Management');
+      const siapList = [
+        ...allAng.filter(d => (d._st === 'Siap Dicairkan' || d._st === 'Sebagian Dicairkan') && Number(d.Sisa_Dicairkan || 0) > 0),
+        ...allNa.filter(p => p._st === 'Siap Dicairkan')
+      ];
+      const tungguList = [
+        ...allAng.filter(d => ['Menunggu Kabag SDM', 'Menunggu Direktur Eksekutif', 'Menunggu Management', 'Menunggu Ketua I', 'Menunggu Ketua Umum'].includes(d._st)),
+        ...allNa.filter(p => ['Menunggu Direktur Eksekutif', 'Menunggu Ketua I', 'Menunggu Ketua Umum'].includes(p._st))
+      ];
+      const lunasList = [
+        ...allAng.filter(d => d._st === 'Dicairkan'),
+        ...allNa.filter(p => p._st === 'Dicairkan')
+      ];
+
+      const sumPpa = ppaApprovedList.reduce((a, b) => a + Number(b.Nominal_Disetujui || b.Nominal_Pengajuan || 0), 0);
+      const sumSiap = siapList.reduce((a, b) => a + Number(b._kind === 'ANGGARAN' ? (b.Sisa_Dicairkan || 0) : (b.Total_Nominal || 0)), 0);
+      const sumTunggu = tungguList.reduce((a, b) => a + Number(b._kind === 'ANGGARAN' ? (b.Nominal_Disetujui || b.Nominal_Pengajuan || 0) : (b.Total_Nominal || 0)), 0);
 
       document.getElementById('pencairanKpiGrid').innerHTML = `
+        <div class="bg-sky-50 border border-sky-200 text-sky-950 rounded-2xl p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-sky-800">PPA Approved (Tunggu PPD Keuangan)</div>
+          <div class="text-xl font-extrabold mt-1">${formatRp(sumPpa)}</div>
+          <div class="text-[10px] text-sky-700 mt-1">${ppaApprovedList.length} item siap dibuatkan PPD ke Yayasan</div>
+        </div>
         <div class="bg-gradient-to-br from-emerald-900 to-teal-800 text-white rounded-2xl p-4 shadow-sm">
-          <div class="text-[11px] font-bold text-emerald-200">Siap Dicairkan Keuangan (Sisa)</div>
+          <div class="text-[11px] font-bold text-emerald-200">Siap Dicairkan Keuangan (Final ACC)</div>
           <div class="text-xl font-extrabold mt-1">${formatRp(sumSiap)}</div>
-          <div class="text-[10px] text-emerald-200/90 mt-1">${siapList.length} pengajuan disetujui Management</div>
+          <div class="text-[10px] text-emerald-200/90 mt-1">${siapList.length} pengajuan (PPD &amp; Non-Anggaran)</div>
         </div>
         <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm">
-          <div class="text-[11px] font-bold text-amber-700">Menunggu Approve Management</div>
+          <div class="text-[11px] font-bold text-amber-700">Sedang Antre Approval Pimpinan</div>
           <div class="text-xl font-extrabold text-amber-800 mt-1">${formatRp(sumTunggu)}</div>
-          <div class="text-[10px] text-slate-400 mt-1">${tungguList.length} pengajuan belum disetujui</div>
-        </div>
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-          <div class="text-[11px] font-bold text-slate-600">Total Pencairan Lunas</div>
-          <div class="text-xl font-extrabold text-slate-900 mt-1">${formatRp(sumLunas)}</div>
-          <div class="text-[10px] text-slate-400 mt-1">${lunasList.length} pengajuan dicairkan penuh</div>
+          <div class="text-[10px] text-slate-400 mt-1">${tungguList.length} pengajuan di Kabag / Direktur / Ketua</div>
         </div>
       `;
 
-      const actCls = 'px-3 py-1.5 rounded-lg bg-emerald-700 text-white';
-      const idleCls = 'px-3 py-1.5 rounded-lg text-slate-600';
+      const actCls = 'px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white';
+      const idleCls = 'px-2.5 py-1.5 rounded-lg text-slate-600';
+      document.getElementById('penTabPpaApproved').className = pencairanFilter === 'PPA_APPROVED' ? actCls : idleCls;
       document.getElementById('penTabSiap').className = pencairanFilter === 'SIAP' ? actCls : idleCls;
-      document.getElementById('penTabSebagian').className = pencairanFilter === 'SEBAGIAN' ? actCls : idleCls;
-      document.getElementById('penTabLunas').className = pencairanFilter === 'LUNAS' ? actCls : idleCls;
       document.getElementById('penTabMenunggu').className = pencairanFilter === 'MENUNGGU' ? actCls : idleCls;
+      document.getElementById('penTabLunas').className = pencairanFilter === 'LUNAS' ? actCls : idleCls;
       document.getElementById('penTabSemua').className = pencairanFilter === 'ALL' ? actCls : idleCls;
+      document.getElementById('ppdBatchBar')?.classList.toggle('hidden', pencairanFilter !== 'PPA_APPROVED');
+      updatePpdSelectionBar();
 
-      const list = allRaw.filter(d => {
-        if (pencairanFilter === 'SIAP' && !((d.Status_Pencairan === 'Disetujui Management' || d.Status_Pencairan === 'Sebagian Dicairkan') && Number(d.Sisa_Dicairkan || 0) > 0)) return false;
-        if (pencairanFilter === 'SEBAGIAN' && d.Status_Pencairan !== 'Sebagian Dicairkan') return false;
-        if (pencairanFilter === 'LUNAS' && d.Status_Pencairan !== 'Dicairkan') return false;
-        if (pencairanFilter === 'MENUNGGU' && d.Status_Pencairan !== 'Menunggu Management') return false;
-        if (q) {
-          const hay = `${d.No_Pengajuan} ${d.Nama_Program} ${d.Kode_Pos} ${d.Entitas_Pengelola} ${d.Unit_Sekolah} ${d.Pemohon_Nama} ${d.Uraian}`.toLowerCase();
-          if (hay.indexOf(q) === -1) return false;
-        }
-        return true;
+      let baseList = [];
+      if (pencairanFilter === 'PPA_APPROVED') baseList = ppaApprovedList;
+      else if (pencairanFilter === 'SIAP') baseList = siapList;
+      else if (pencairanFilter === 'MENUNGGU') baseList = tungguList;
+      else if (pencairanFilter === 'LUNAS') baseList = lunasList;
+      else baseList = [...ppaApprovedList, ...siapList, ...tungguList, ...lunasList];
+
+      const list = baseList.filter(item => {
+        if (!q) return true;
+        const hay = `${item.No_Pengajuan || ''} ${item.No_PPD || ''} ${item.Nama_Program || ''} ${item.Kode_Pos || ''} ${item.Entitas_Pengelola || ''} ${item.Unit_Sekolah || ''} ${item.Pemohon_Nama || ''} ${item.Uraian || ''}`.toLowerCase();
+        return hay.indexOf(q) >= 0;
       });
 
       const pageList = applyKeuTablePagination('pencairan', list, { tbodyId: 'pencairanTableBody', filterKey: `${pencairanFilter}|${q}|${list.length}`, rerender: renderPencairanView });
       document.getElementById('pencairanTableBody').innerHTML = pageList.length ? pageList.map(d => {
-        const st = d.Status_Pencairan || '-';
+        const st = d._st || '-';
+        if (d._kind === 'NON_ANGGARAN') {
+          let items = [];
+          try { items = JSON.parse(d.Items_JSON || '[]'); } catch (e) {}
+          const nomTot = Number(d.Total_Nominal || 0);
+          const isSiap = st === 'Siap Dicairkan';
+          const isLunas = st === 'Dicairkan';
+          const badgeCls = isLunas ? 'bg-emerald-100 text-emerald-800' : (isSiap ? 'bg-teal-100 text-teal-900' : (/^Ditolak/i.test(st) ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'));
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-2 text-center"><span class="text-slate-300">-</span></td>
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                <div class="font-extrabold font-mono text-rose-800">${escHtml(d.No_Pengajuan)}</div>
+                <div class="text-[10px] text-slate-500">${escHtml(d.Tanggal_Pengajuan || '-')} &bull; ${escHtml(d.Pemohon_Nama || '-')}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[9px]">NON-ANGGARAN</span><strong>${escHtml(d.Jenis_Pengeluaran)}</strong></div>
+                <div class="text-[10px] text-slate-500">${escHtml(d.Entitas_Pengelola)}${d.Unit_Sekolah && d.Unit_Sekolah !== '-' ? ' (' + escHtml(d.Unit_Sekolah) + ')' : ''} &bull; Kas: <strong>${escHtml(d.Nama_Akun_Kas)}</strong></div>
+                <div class="text-[10px] text-slate-700 mt-0.5">${escHtml(d.Uraian || '-')}${items.length > 1 ? ` <span class="text-sky-700 font-bold">(${items.length} item)</span>` : ''}</div>
+              </td>
+              <td class="py-2.5 px-3 text-right font-bold text-slate-900 whitespace-nowrap">${formatRp(nomTot)}</td>
+              <td class="py-2.5 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">${isLunas ? formatRp(nomTot) : 'Rp 0'}</td>
+              <td class="py-2.5 px-3 text-right font-extrabold ${isSiap ? 'text-amber-700' : 'text-slate-400'} whitespace-nowrap">${isSiap ? formatRp(nomTot) : 'Rp 0'}</td>
+              <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${badgeCls}">${escHtml(st)}</span>
+                ${d.Approved_Direktur_By ? `<div class="text-[9px] text-slate-500 mt-0.5">Dir: ${escHtml(d.Approved_Direktur_By)}</div>` : ''}
+                ${d.Approved_Ketua1_By ? `<div class="text-[9px] text-slate-500">Ket1: ${escHtml(d.Approved_Ketua1_By)}</div>` : ''}
+                ${d.Approved_Ketua_Umum_By ? `<div class="text-[9px] text-slate-500">Ketum: ${escHtml(d.Approved_Ketua_Umum_By)}</div>` : ''}
+              </td>
+              <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+                ${isSiap ? `<button type="button" onclick="executeNonAnggaranDisburseUI('${escHtml(d.ID_Pengajuan)}')" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[11px] shadow-sm">Cairkan Kas</button>` : (isLunas ? `<span class="text-[10px] text-emerald-700 font-bold">Dicairkan</span>` : `<span class="text-[10px] text-amber-700 font-bold">Di HRIS Personal</span>`)}
+              </td>
+            </tr>
+          `;
+        }
+
         const badgeCls = st === 'Dicairkan' ? 'bg-emerald-100 text-emerald-800'
-          : (st === 'Sebagian Dicairkan' ? 'bg-teal-100 text-teal-800'
-          : (st === 'Disetujui Management' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'));
+          : (st === 'Siap Dicairkan' || st === 'Sebagian Dicairkan' ? 'bg-teal-100 text-teal-800'
+          : (st === 'Disetujui Management' || st === 'Menunggu Ketua I' || st === 'Menunggu Ketua Umum' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'));
+        const stDisplay = st === 'Disetujui Management' ? 'PPA Approved (Buat PPD)' : st;
         const nomDis = Number(d.Nominal_Disetujui || d.Nominal_Pengajuan || 0);
         const nomCair = Number(d.Nominal_Dicairkan || 0);
         const sisa = Number(d.Sisa_Dicairkan !== undefined ? d.Sisa_Dicairkan : Math.max(0, nomDis - nomCair));
-        const canDisb = (st === 'Disetujui Management' || st === 'Sebagian Dicairkan') && sisa > 0;
+        const canDisb = (st === 'Siap Dicairkan' || st === 'Sebagian Dicairkan') && sisa > 0;
+        const canPpdChk = st === 'Disetujui Management';
         return `
           <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-2 text-center">${canPpdChk ? `<input type="checkbox" data-ppd-chk="${escHtml(d.ID_Pencairan)}" ${ppdSelectedIds.has(d.ID_Pencairan) ? 'checked' : ''} onchange="toggleSelectPpaForPpd('${escHtml(d.ID_Pencairan)}', this.checked)" class="rounded">` : '<span class="text-slate-300">-</span>'}</td>
             <td class="py-2.5 px-3 whitespace-nowrap">
               <div class="font-extrabold font-mono text-slate-900">${escHtml(d.No_Pengajuan)}</div>
-              <div class="text-[10px] text-slate-500">${escHtml(d.Tanggal_Pengajuan || d.Tanggal_Trx || '-')} &bull; ${escHtml(d.Bulan_Rencana || '')}</div>
+              ${d.No_PPD ? `<div class="text-[10px] font-mono font-bold text-indigo-700">${escHtml(d.No_PPD)}</div>` : ''}
+              <div class="text-[10px] text-slate-500">${escHtml(d.Tanggal_Pengajuan || d.Tanggal_Trx || '-')}</div>
             </td>
             <td class="py-2.5 px-3">
-              <div class="font-bold text-slate-900">${escHtml(d.Kode_Pos || '-')} &bull; ${escHtml(d.Nama_Program)}</div>
+              <div class="font-bold text-slate-900"><span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[9px] mr-1">PPA</span>${escHtml(d.Kode_Pos || '-')} &bull; ${escHtml(d.Nama_Program)}</div>
               <div class="text-[10px] text-slate-500">${escHtml(d.Entitas_Pengelola)}${d.Unit_Sekolah && d.Unit_Sekolah !== '-' ? ' (' + escHtml(d.Unit_Sekolah) + ')' : ''} &bull; Pemohon: ${escHtml(d.Pemohon_Nama || '-')}</div>
               <div class="text-[10px] text-slate-600 line-clamp-2 mt-0.5">${escHtml(d.Uraian || '-')}</div>
             </td>
-            <td class="py-2.5 px-3 text-right font-bold text-slate-800 whitespace-nowrap">
-              ${formatRp(nomDis)}
-              ${d.Approved_Management_By ? `<div class="text-[9px] text-sky-700 font-semibold">Apv: ${escHtml(d.Approved_Management_By)}</div>` : ''}
-            </td>
+            <td class="py-2.5 px-3 text-right font-bold text-slate-800 whitespace-nowrap">${formatRp(nomDis)}</td>
             <td class="py-2.5 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">${formatRp(nomCair)}</td>
             <td class="py-2.5 px-3 text-right font-extrabold ${sisa > 0 ? 'text-amber-700' : 'text-slate-400'} whitespace-nowrap">${formatRp(sisa)}</td>
             <td class="py-2.5 px-3 text-center whitespace-nowrap">
-              <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${badgeCls}">${escHtml(st)}</span>
+              <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${badgeCls}">${escHtml(stDisplay)}</span>
+              ${d.Verif_Kabag_By ? `<div class="text-[9px] text-slate-500 mt-0.5">Kabag: ${escHtml(d.Verif_Kabag_By)}</div>` : ''}
+              ${d.Approved_Management_By ? `<div class="text-[9px] text-slate-500">Dir: ${escHtml(d.Approved_Management_By)}</div>` : ''}
+              ${d.Approved_Ketua1_By ? `<div class="text-[9px] text-slate-500">Ket1: ${escHtml(d.Approved_Ketua1_By)}</div>` : ''}
+              ${d.Approved_Ketua_Umum_By ? `<div class="text-[9px] text-slate-500">Ketum: ${escHtml(d.Approved_Ketua_Umum_By)}</div>` : ''}
             </td>
             <td class="py-2.5 px-3 text-center whitespace-nowrap">
               ${canDisb
                 ? `<button type="button" onclick="openDisbAngModal('${escHtml(d.ID_Pencairan)}')" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-[11px] shadow-sm">${nomCair > 0 ? 'Cairkan Lagi' : 'Cairkan Kas'}</button>`
-                : (st === 'Menunggu Management'
-                  ? `<span class="text-[10px] text-amber-700 font-bold">Menunggu Approve</span>`
-                  : `<span class="text-[10px] text-emerald-700 font-bold">Lunas Dicairkan</span>`)}
+                : (canPpdChk
+                  ? `<button type="button" onclick="ppdSelectedIds.clear();ppdSelectedIds.add('${escHtml(d.ID_Pencairan)}');submitCreatePpdBatchUI();" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold text-[10px]">Buat PPD</button>`
+                  : (st === 'Dicairkan'
+                    ? `<span class="text-[10px] text-emerald-700 font-bold">Lunas Dicairkan</span>`
+                    : `<span class="text-[10px] text-amber-700 font-bold">Di HRIS Personal</span>`))}
             </td>
           </tr>
         `;
-      }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada data pencairan anggaran untuk filter ini.</td></tr>`;
+      }).join('') : `<tr><td colspan="8" class="py-8 text-center text-slate-400">Tidak ada data anggaran atau pengajuan non-anggaran untuk filter ini.</td></tr>`;
+    }
+
+    function todayIsoWib() {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+      } catch (e) {
+        return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      }
+    }
+
+    let naDraftItems = [];
+    function openNonAnggaranRequestModal() {
+      document.getElementById('naTanggal').value = todayIsoWib();
+      document.getElementById('naEntitas').value = 'Yayasan';
+      document.getElementById('naUnit').value = '-';
+      document.getElementById('naPihak').value = '';
+      document.getElementById('naUraian').value = '';
+      const accOpts = (keuState.accounts || []).map(a => `<option value="${escHtml(a.ID_Akun)}">${escHtml(a.Nama_Akun)} (${escHtml(a.Tipe_Akun)})</option>`).join('');
+      document.getElementById('naAkunKas').innerHTML = accOpts;
+      const coas = (keuState.coaList || []).filter(c => c.Jenis_COA === 'PENGELUARAN');
+      document.getElementById('naCoa').innerHTML = coas.map(c => `<option value="${escHtml(c.Kode_COA)}">${escHtml(c.Kode_COA)} &bull; ${escHtml(c.Nama_Akun)}</option>`).join('');
+      if (coas.some(c => c.Kode_COA === '5901')) document.getElementById('naCoa').value = '5901';
+      document.getElementById('naJenis').innerHTML = (JENIS_PENGELUARAN_PRESETS.NON_ANGGARAN || []).map(j => `<option value="${escHtml(j)}">${escHtml(j)}</option>`).join('');
+      naDraftItems = [{ nama: '', nominal: '' }];
+      renderNonAnggaranItemsUI();
+      openModal('nonAnggaranReqModal');
+    }
+
+    function addNonAnggaranItemRow() {
+      naDraftItems.push({ nama: '', nominal: '' });
+      renderNonAnggaranItemsUI();
+    }
+
+    function removeNonAnggaranItemRow(idx) {
+      if (naDraftItems.length <= 1) return;
+      naDraftItems.splice(idx, 1);
+      renderNonAnggaranItemsUI();
+    }
+
+    function updateNonAnggaranItemVal(idx, field, val) {
+      if (!naDraftItems[idx]) return;
+      naDraftItems[idx][field] = val;
+      recalcNonAnggaranTotalUI();
+    }
+
+    function recalcNonAnggaranTotalUI() {
+      const tot = naDraftItems.reduce((s, it) => s + (Number(it.nominal) || 0), 0);
+      const lbl = document.getElementById('naTotalLabel');
+      if (lbl) lbl.innerText = formatRp(tot);
+    }
+
+    function renderNonAnggaranItemsUI() {
+      const box = document.getElementById('naItemsContainer');
+      if (!box) return;
+      box.innerHTML = naDraftItems.map((it, idx) => `
+        <div class="grid grid-cols-12 gap-1.5 items-center">
+          <input type="text" value="${escHtml(it.nama)}" oninput="updateNonAnggaranItemVal(${idx},'nama',this.value)" placeholder="Rincian item ${idx + 1}" required class="col-span-7 border rounded-lg px-2.5 py-1.5 bg-white">
+          <input type="number" min="1" value="${escHtml(it.nominal)}" oninput="updateNonAnggaranItemVal(${idx},'nominal',this.value)" placeholder="Nominal" required class="col-span-4 border rounded-lg px-2.5 py-1.5 text-right font-bold bg-white">
+          <button type="button" onclick="removeNonAnggaranItemRow(${idx})" class="col-span-1 text-rose-600 font-bold text-center">&times;</button>
+        </div>
+      `).join('');
+      recalcNonAnggaranTotalUI();
+    }
+
+    async function submitNonAnggaranReqForm(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmitNaReq');
+      if (btn) btn.disabled = true;
+      try {
+        const ta = document.getElementById('globalTaFilter').value === 'ALL' ? keuState.activeTA : document.getElementById('globalTaFilter').value;
+        await callKeuApi('submitNonAnggaranRequest', [{
+          Tanggal_Pengajuan: document.getElementById('naTanggal').value,
+          Tahun_Ajaran: ta,
+          Entitas_Pengelola: document.getElementById('naEntitas').value,
+          Unit_Sekolah: document.getElementById('naUnit').value.trim() || '-',
+          ID_Akun_Kas: document.getElementById('naAkunKas').value,
+          Kode_COA: document.getElementById('naCoa').value,
+          Jenis_Pengeluaran: document.getElementById('naJenis').value,
+          Pihak_Terkait: document.getElementById('naPihak').value.trim(),
+          Uraian: document.getElementById('naUraian').value.trim(),
+          items: naDraftItems.map(it => ({ nama: String(it.nama || '').trim(), nominal: Number(it.nominal) || 0 })),
+          Pemohon_User: keuState.user?.Username || '',
+          Pemohon_Nama: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Keuangan'
+        }]);
+        closeModal('nonAnggaranReqModal');
+        alert('Pengajuan Non-Anggaran berhasil dikirim ke Direktur Eksekutif (HRIS Personal).');
+        pencairanFilter = 'MENUNGGU';
+        await reloadKeuanganData(false, true);
+      } catch (err) { alert(err.message || err); }
+      finally { if (btn) btn.disabled = false; }
+    }
+
+    async function executeNonAnggaranDisburseUI(idPengajuan) {
+      if (!confirm('Cairkan transaksi Non-Anggaran ini dan potong saldo Kas/Bank sekarang?')) return;
+      try {
+        await callKeuApi('executeNonAnggaranDisbursement', [{
+          ID_Pengajuan: idPengajuan,
+          Tanggal_Trx: todayIsoWib(),
+          Disbursed_By: keuState.user?.Nama_Lengkap || keuState.user?.Username || 'Keuangan'
+        }]);
+        alert('Pencairan Non-Anggaran berhasil dicatat ke Jurnal Kas/Bank.');
+        await reloadKeuanganData(false, true);
+      } catch (err) { alert(err.message || err); }
     }
 
     let activeDisbAngItem = null;
