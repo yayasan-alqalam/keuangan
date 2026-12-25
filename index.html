@@ -1276,7 +1276,7 @@
       let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
       if (!bar && opts.tbodyId) {
         const tb = document.getElementById(opts.tbodyId);
-        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        const wrap = tb ? (tb.closest('.overflow-x-auto, .overflow-auto') || tb.closest('table')) : null;
         if (wrap) {
           bar = document.createElement('div');
           bar.id = 'pgBar_' + key;
@@ -2347,7 +2347,8 @@
 
     function renderKasBankView() {
       const ledger = computeConsolidatedLedger(true);
-      document.getElementById('kasBankTableBody').innerHTML = ledger.allAccounts.map(a => `
+      const pageAccs = applyKeuTablePagination('kasBank', ledger.allAccounts, { tbodyId: 'kasBankTableBody', filterKey: String(ledger.allAccounts.length), rerender: renderKasBankView });
+      document.getElementById('kasBankTableBody').innerHTML = pageAccs.map(a => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-3">
             <div class="font-extrabold text-slate-900">${escHtml(a.Nama_Akun)}</div>
@@ -3512,7 +3513,9 @@
     /* ================= VIEW 4: COA ================= */
 
     function renderCoaView() {
-      document.getElementById('coaTableBody').innerHTML = (keuState.coaList || []).map(c => {
+      const coaList = keuState.coaList || [];
+      const pageCoa = applyKeuTablePagination('coa', coaList, { tbodyId: 'coaTableBody', filterKey: String(coaList.length), rerender: renderCoaView });
+      document.getElementById('coaTableBody').innerHTML = pageCoa.map(c => {
         const pemb = String(c.Pembatasan_ISAK35 || '').trim() === 'Dengan Pembatasan' ? 'Dengan Pembatasan' : 'Tanpa Pembatasan';
         const pembCls = pemb === 'Dengan Pembatasan' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700';
         return `
