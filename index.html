@@ -4452,8 +4452,11 @@
           ${pendingGaji.map(g => `
             <label class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
               <div class="flex items-center gap-2">
-                <input type="checkbox" class="hris-post-cb" data-jenis="GAJI" data-ref="${escHtml(g.Ref_ID)}" data-unit="${escHtml(g.Unit_Kerja)}" data-nom="${g.Total_Gaji_Bersih}" data-pihak="${escHtml(g.Jumlah_Pegawai + ' Pegawai ' + g.Unit_Kerja)}" data-uraian="${escHtml('Pembayaran Gaji ' + g.Periode + ' - ' + g.Unit_Kerja)}">
-                <div><strong>Gaji ${escHtml(g.Periode)} &bull; ${escHtml(g.Unit_Kerja)}</strong> (${g.Jumlah_Pegawai} pegawai)</div>
+                <input type="checkbox" class="hris-post-cb" data-jenis="GAJI" data-ref="${escHtml(g.Ref_ID)}" data-periode="${escHtml(g.Periode)}" data-slipids="${escHtml((g.Slip_Ids || []).join(','))}" data-unit="${escHtml(g.Unit_Kerja)}" data-nom="${g.Total_Gaji_Bersih}" data-pihak="${escHtml(g.Jumlah_Pegawai + ' Pegawai ' + g.Unit_Kerja)}" data-uraian="${escHtml('Pembayaran Gaji ' + g.Periode + ' - ' + g.Unit_Kerja)}">
+                <div>
+                  <strong>Gaji ${escHtml(g.Periode)} &bull; ${escHtml(g.Unit_Kerja)}</strong> (${g.Jumlah_Pegawai} pegawai)
+                  <div class="text-[11px] text-slate-500">Status HRIS: ${g.Transferred_Count >= g.Jumlah_Pegawai ? '<span class="text-emerald-700 font-bold">Sudah Ditransfer</span>' : `<span class="text-amber-700 font-bold">${g.Jumlah_Pegawai - (g.Transferred_Count || 0)} slip Menunggu Transfer</span>`} &bull; Posting akan otomatis menandai <b>Sudah Ditransfer</b> &amp; kirim notif</div>
+                </div>
               </div>
               <strong class="text-rose-700">${formatRp(g.Total_Gaji_Bersih)}</strong>
             </label>
@@ -4477,6 +4480,8 @@
       const items = Array.from(document.querySelectorAll('.hris-post-cb:checked')).map(cb => ({
         Jenis_HRIS: cb.getAttribute('data-jenis'),
         Ref_ID: cb.getAttribute('data-ref'),
+        Periode: cb.getAttribute('data-periode') || '',
+        Slip_Ids: (cb.getAttribute('data-slipids') || '').split(',').map(s => s.trim()).filter(Boolean),
         Unit_Kerja: cb.getAttribute('data-unit'),
         Nominal: Number(cb.getAttribute('data-nom')) || 0,
         Pihak_Terkait: cb.getAttribute('data-pihak'),
@@ -4495,7 +4500,8 @@
         }]);
         closeModal('hrisImportModal');
         await reloadKeuanganData(false, false);
-        alert(`Berhasil memposting ${res.count} transaksi HRIS ke pengeluaran Keuangan.`);
+        const hrisMsg = res.hrisUpdatedCount ? `\nStatus Transfer di HRIS (${res.hrisUpdatedCount} slip) otomatis diperbarui ke "Sudah Ditransfer" & notifikasi pegawai terkirim.` : '';
+        alert(`Berhasil memposting ${res.count} transaksi HRIS ke pengeluaran Keuangan.${hrisMsg}`);
       } catch (err) { alert(err.message || err); } finally { btn.disabled = false; }
     }
 
