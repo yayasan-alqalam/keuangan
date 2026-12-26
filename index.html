@@ -1721,26 +1721,18 @@
       const btn = document.getElementById('btnLoginSubmit');
       const oldBtnHtml = btn ? btn.innerHTML : '';
       btn.disabled = true;
-      btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>Memverifikasi &amp; Memuat...</span>`;
+      btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>Memverifikasi Akun...</span>`;
       try {
-        const KEU_IDB_KEY = 'ALQALAM_KEU_SNAP_V1';
-        const snap = await idbGetCacheKeu_(KEU_IDB_KEY);
-        const clientVer = (snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
         const res = await callKeuApi('loginKeuanganApp', [
           document.getElementById('loginUsername').value.trim(),
           document.getElementById('loginPassword').value,
-          true,
-          clientVer
+          false
         ]);
         keuState.user = res.user;
         try { sessionStorage.setItem(STORAGE_KEU_USER, JSON.stringify(res.user)); } catch (er) {}
-        let bootData = res.initialData || null;
-        if (bootData && bootData.unchanged) {
-          bootData = (snap && snap.data) ? snap.data : null;
-        } else if (bootData && bootData.success && bootData.dataVersion) {
-          idbPutCacheKeu_(KEU_IDB_KEY, { dataVersion: bootData.dataVersion, savedAt: Date.now(), data: bootData });
-        }
-        await enterKeuanganApp(bootData);
+        const snap = await idbGetCacheKeu_('ALQALAM_KEU_SNAP_V1');
+        const hasSnap = !!(snap && snap.data && snap.data.success);
+        await enterKeuanganApp(hasSnap ? snap.data : null, hasSnap);
       } catch (err) {
         errBox.innerText = err.message || 'Gagal login.';
         errBox.classList.remove('hidden');
@@ -1821,7 +1813,7 @@
       }
     }
 
-    async function enterKeuanganApp(preloadedData) {
+    async function enterKeuanganApp(preloadedData, needsBgSync) {
       document.getElementById('loginView').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       clearLoginFormInputs();
@@ -1837,9 +1829,12 @@
         populateSelectors();
         updateConnIndicators();
         switchKeuView('dashboard');
+        if (needsBgSync) {
+          reloadKeuanganData(false, true).catch(() => {});
+        }
       } else {
-        await reloadKeuanganData(false, true);
         switchKeuView('dashboard');
+        await reloadKeuanganData(false, true);
       }
     }
 
@@ -1893,9 +1888,10 @@
       try {
         if (forceFullSync || !keuState.accounts.length) {
           const snap = !showToast ? await idbGetCacheKeu_('ALQALAM_KEU_SNAP_V1') : null;
-          const clientVer = (!showToast && snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
+          const clientVer = (!showToast && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
           let data = await callKeuApi('getInitialKeuanganData', [!!showToast, clientVer]);
           if (data && data.unchanged && snap && snap.data) {
+            if (keuState.accounts && keuState.accounts.length) return;
             data = snap.data;
           } else if (data && data.unchanged) {
             data = await callKeuApi('getInitialKeuanganData', [true, '']);
@@ -5407,6 +5403,7 @@
         }
       } catch (e) {}
       clearLoginFormInputs();
+      try { callKeuApi('ping', []).catch(() => {}); } catch (e) {}
     });
   </script>
 </body>
