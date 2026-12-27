@@ -1509,6 +1509,7 @@
       posTransactions: [],
       posDeposits: [],
       posTotalPiutang: 0,
+      posPiutangByTa: {},
       anggaranConnected: false,
       anggaranDisbursements: [],
       anggaranRkasItems: [],
@@ -2186,10 +2187,18 @@
         }
       });
 
+      const rkasMapById = {};
+      (keuState.anggaranRkasItems || []).forEach(r => {
+        if (r && r.ID_RKAS) rkasMapById[String(r.ID_RKAS).trim()] = r;
+      });
+
       (keuState.anggaranDisbursements || []).forEach(d => {
         const nom = Number(d.Nominal_Dicairkan || d.Nominal || 0);
         if (!(nom > 0) || postedAngIds.has(String(d.ID_Pencairan))) return;
         const srcAcc = resolveAccountMatch(accounts, d.Akun_Kas_Bank, d.Metode_Cair);
+        const linkedRkas = rkasMapById[String(d.ID_RKAS || '').trim()] || null;
+        const katBel = String(d.Kategori_Belanja || (linkedRkas && linkedRkas.Kategori_Belanja) || '').trim();
+        const isInvestAng = /pembangunan|investasi|aset tetap|belanja modal/i.test(katBel) || /investasi aset|belanja modal|belanja pembangunan/i.test(String(d.Nama_Program || ''));
         entries.push({
           ID: d.ID_Pencairan,
           No_Bukti: d.No_Pengajuan,
@@ -2199,8 +2208,9 @@
           Sumber: 'ANGGARAN',
           Entitas: d.Entitas_Pengelola || (srcAcc ? srcAcc.Entitas_Pengelola : 'Management'),
           Unit: d.Unit_Sekolah || '-',
-          Kode_COA: d.Kode_Pos || '5200',
+          Kode_COA: isInvestAng ? '5401' : (d.Kode_Pos || '5200'),
           Nama_COA: d.Nama_Program || 'Pencairan RKAS',
+          Kategori_Belanja: katBel,
           ID_Akun_Kas: srcAcc ? srcAcc.ID_Akun : '',
           Nama_Akun_Kas: srcAcc ? srcAcc.Nama_Akun : (d.Akun_Kas_Bank || d.Metode_Cair),
           ID_Akun_Tujuan: '',
@@ -2209,7 +2219,7 @@
           Pihak: d.Pemohon_Nama || 'Unit',
           Uraian: `${d.Nama_Program}: ${d.Uraian}`,
           No_Ref: d.No_Ref,
-          Jenis_Pengeluaran: 'Realisasi RKAS',
+          Jenis_Pengeluaran: katBel || 'Realisasi RKAS',
           Disetujui_Oleh: d.Disetujui_Oleh || '',
           Editable: false
         });
@@ -4583,7 +4593,15 @@
       if (e.Jenis === 'PENERIMAAN') return 'PENDAPATAN';
       const coa = String(e.Kode_COA || '').trim();
       const nama = String(e.Nama_COA || '').toLowerCase();
-      if (coa === '5401' || nama.indexOf('investasi aset') >= 0 || nama.indexOf('belanja modal') >= 0 || nama.indexOf('belanja pembangunan') >= 0) {
+      const kat = String(e.Kategori_Belanja || e.Jenis_Pengeluaran || '').toLowerCase();
+      if (
+        coa === '5401' ||
+        coa === '5502' ||
+        /pembangunan|investasi|aset tetap|belanja modal/.test(kat) ||
+        nama.indexOf('investasi aset') >= 0 ||
+        nama.indexOf('belanja modal') >= 0 ||
+        nama.indexOf('belanja pembangunan') >= 0
+      ) {
         return 'INVESTASI';
       }
       if (coa === '5102' || nama.indexOf('pinjaman karyawan') >= 0) {
@@ -4744,10 +4762,13 @@
       const akumPenyusutan = Math.max(0, Number(st.ISAK35_AKUM_PENYUSUTAN || 0));
       const liabilitasPendek = Math.max(0, Number(st.ISAK35_LIABILITAS_PENDEK || 0));
       const liabilitasPanjang = Math.max(0, Number(st.ISAK35_LIABILITAS_PANJANG || 0));
-      const totalLiabilitas = liabilitasPendek + liabilitasPanjang;
+      const posPiutangSiswa = Math.max(0, Number(keuState.posTotalPiutang || 0));
+      const liabilitasAwalBase = liabilitasPendek + liabilitasPanjang;
+      const liabilitasPendekPlusPos = liabilitasPendek + posPiutangSiswa;
+      const totalLiabilitas = liabilitasAwalBase + posPiutangSiswa;
 
       const nilaiBukuAsetTetap = asetTetapAwal + allAsetModal - akumPenyusutan;
-      const totalAsetNeraca = saldoKasAll + allPiutangSdm + nilaiBukuAsetTetap;
+      const totalAsetNeraca = saldoKasAll + allPiutangSdm + posPiutangSiswa + nilaiBukuAsetTetap;
 
       const allSurplusTanpa = allRevTanpa - allExpTanpa;
       const allSurplusTerikat = allRevTerikat - allExpTerikat;
@@ -4755,7 +4776,7 @@
       const surplusLainTerikat = allSurplusTerikat - surplusTerikat;
       const surplusPeriodeLain = surplusLainTanpa + surplusLainTerikat;
 
-      const asetNetoAwalTotal = saldoAwalAll + asetTetapAwal - akumPenyusutan - totalLiabilitas;
+      const asetNetoAwalTotal = saldoAwalAll + asetTetapAwal - akumPenyusutan - liabilitasAwalBase;
       const asetNetoAwalTerikat = Math.max(0, Number(st.ISAK35_ASET_NETO_TERIKAT_AWAL || 0));
       const asetNetoAwalTanpa = asetNetoAwalTotal - asetNetoAwalTerikat;
 
@@ -4774,10 +4795,13 @@
       const kasAkhirArus = saldoKasAkhir;
       const kasAwalArus = kasAkhirArus - kenaikanKas;
 
-      // Catatan Posisi Lintas Modul (Off-Ledger Real-Time / CaLK)
+      // Catatan Posisi Lintas Modul & Rincian TA
+      const selTa = document.getElementById('globalTaFilter')?.value || 'ALL';
+      const byTaMap = keuState.posPiutangByTa || {};
+      const posPiutangSelectedTa = selTa !== 'ALL' ? Number(byTaMap[selTa] || 0) : posPiutangSiswa;
       const hrisLoanPending = (keuState.hrisApprovedLoans || []).reduce((a, b) => a + Number(b.Sisa_Pinjaman || b.Nominal || 0), 0);
       const angKomitmen = (keuState.anggaranDisbursements || [])
-        .filter(d => d.Status_Pencairan === 'Disetujui Management' || d.Status_Pencairan === 'Sebagian Dicairkan')
+        .filter(d => ['Disetujui Management', 'Menunggu Ketua I', 'Menunggu Ketua Umum', 'Siap Dicairkan', 'Sebagian Dicairkan'].includes(String(d.Status_Pencairan || '').trim()))
         .reduce((a, b) => a + Number(b.Sisa_Dicairkan || 0), 0);
 
       return {
@@ -4822,6 +4846,7 @@
           nilaiBukuAsetTetap,
           totalAset: totalAsetNeraca,
           liabilitasPendek,
+          liabilitasPendekPlusPos,
           liabilitasPanjang,
           kewajiban: totalLiabilitas,
           saldoAwalEkuitas: asetNetoAwalTotal,
@@ -4833,7 +4858,9 @@
           surplusPeriodeIni: surplus,
           surplusPeriodeLain,
           totalKewajibanEkuitas: totalEkuitasNeraca,
-          posPiutangSiswa: Number(keuState.posTotalPiutang || 0),
+          posPiutangSiswa,
+          posPiutangSelectedTa,
+          posPiutangFilterTaLabel: selTa,
           hrisLoanPending,
           angKomitmen
         },
@@ -4972,6 +4999,7 @@
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Lancar</td></tr>
                     <tr><td class="py-2 px-3">Kas Tunai (Seluruh Unit &amp; Bendahara)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.kasTunaiAkhir)}</td></tr>
                     <tr><td class="py-2 px-3">Saldo Rekening Bank Yayasan &amp; Unit</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.kasBankAkhir)}</td></tr>
+                    <tr><td class="py-2 px-3 font-semibold text-sky-900">Piutang Biaya Pendidikan Siswa (POS)</td><td class="py-2 px-3 text-right font-bold text-sky-900">${formatRp(n.posPiutangSiswa)}</td></tr>
                     <tr><td class="py-2 px-3">Piutang Pembiayaan / Pinjaman SDM (Pos 5102)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.allPiutangSdm)}</td></tr>
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Tidak Lancar (Aset Tetap &amp; Investasi)</td></tr>
                     <tr><td class="py-2 px-3">Aset Tetap Awal (Sebelum Aplikasi)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.asetTetapAwal)}</td></tr>
@@ -4992,6 +5020,7 @@
                   <tbody class="divide-y divide-slate-100">
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Liabilitas (Kewajiban)</td></tr>
                     <tr><td class="py-2 px-3">Liabilitas Jangka Pendek / Hutang Usaha &amp; Titipan</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPendek)}</td></tr>
+                    <tr><td class="py-2 px-3 font-semibold text-amber-900">Pendapatan Pendidikan Ditangguhkan (Tagihan POS Belum Terbayar)</td><td class="py-2 px-3 text-right font-bold text-amber-900">${formatRp(n.posPiutangSiswa)}</td></tr>
                     <tr><td class="py-2 px-3">Liabilitas Jangka Panjang</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPanjang)}</td></tr>
                     <tr class="bg-slate-50 font-bold"><td class="py-2 px-3">Subtotal Liabilitas</td><td class="py-2 px-3 text-right">${formatRp(n.kewajiban)}</td></tr>
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Neto (Ekuitas Nonlaba)</td></tr>
@@ -5007,9 +5036,9 @@
             </div>
           </div>
           <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
-            <div><div class="text-amber-800 font-bold">CaLK: Piutang Siswa POS Belum Terbayar (Off-Ledger)</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.posPiutangSiswa)}</div></div>
+            <div><div class="text-amber-800 font-bold">CaLK: Rincian Piutang Siswa POS (${n.posPiutangFilterTaLabel === 'ALL' ? 'Semua TA' : 'TA ' + escHtml(n.posPiutangFilterTaLabel)})</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.posPiutangSelectedTa)}</div>${n.posPiutangFilterTaLabel !== 'ALL' ? `<div class="text-[10px] text-amber-700">Total Kumulatif Lintas TA (di Neraca): ${formatRp(n.posPiutangSiswa)}</div>` : ''}</div>
             <div><div class="text-amber-800 font-bold">CaLK: Pinjaman Karyawan Disetujui (Modul HRIS)</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.hrisLoanPending)}</div></div>
-            <div><div class="text-amber-800 font-bold">CaLK: Komitmen Anggaran Approved Belum Cair</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.angKomitmen)}</div></div>
+            <div><div class="text-amber-800 font-bold">CaLK: Komitmen Anggaran / PPD Approved Belum Cair</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.angKomitmen)}</div></div>
           </div>
         `;
       } else if (laporanTab === 'aruskas') {
@@ -5132,19 +5161,20 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
         { Sisi: 'ASET LANCAR', Uraian: 'Kas Tunai', Nominal: n.kasTunaiAkhir },
         { Sisi: 'ASET LANCAR', Uraian: 'Saldo Rekening Bank', Nominal: n.kasBankAkhir },
+        { Sisi: 'ASET LANCAR', Uraian: 'Piutang Biaya Pendidikan Siswa (POS)', Nominal: n.posPiutangSiswa },
         { Sisi: 'ASET LANCAR', Uraian: 'Piutang Pembiayaan / Pinjaman SDM (5102)', Nominal: n.allPiutangSdm },
         { Sisi: 'ASET TETAP', Uraian: 'Aset Tetap Awal (Sebelum Aplikasi)', Nominal: n.asetTetapAwal },
         { Sisi: 'ASET TETAP', Uraian: 'Penambahan Belanja Modal & Pembangunan (5401)', Nominal: n.allAsetModal },
         { Sisi: 'ASET TETAP', Uraian: 'Akumulasi Penyusutan Aset Tetap (-)', Nominal: -n.akumPenyusutan },
         { Sisi: 'TOTAL ASET', Uraian: 'TOTAL ASET', Nominal: n.totalAset },
         { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Pendek', Nominal: n.liabilitasPendek },
+        { Sisi: 'LIABILITAS', Uraian: 'Pendapatan Pendidikan Ditangguhkan (Tagihan POS Belum Terbayar)', Nominal: n.posPiutangSiswa },
         { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Panjang', Nominal: n.liabilitasPanjang },
         { Sisi: 'ASET NETO', Uraian: 'Aset Neto Tanpa Pembatasan', Nominal: n.asetNetoAkhirTanpa },
         { Sisi: 'ASET NETO', Uraian: 'Aset Neto Dengan Pembatasan', Nominal: n.asetNetoAkhirTerikat },
         { Sisi: 'TOTAL LIABILITAS & ASET NETO', Uraian: 'TOTAL LIABILITAS & ASET NETO', Nominal: n.totalKewajibanEkuitas },
-        { Sisi: 'CaLK OFF-LEDGER', Uraian: 'Piutang Siswa POS Belum Terbayar', Nominal: n.posPiutangSiswa },
-        { Sisi: 'CaLK OFF-LEDGER', Uraian: 'Pinjaman Karyawan Disetujui (HRIS)', Nominal: n.hrisLoanPending },
-        { Sisi: 'CaLK OFF-LEDGER', Uraian: 'Komitmen Anggaran Approved Belum Cair', Nominal: n.angKomitmen }
+        { Sisi: 'CaLK', Uraian: 'Pinjaman Karyawan Disetujui (HRIS)', Nominal: n.hrisLoanPending },
+        { Sisi: 'CaLK', Uraian: 'Komitmen Anggaran / PPD Approved Belum Cair', Nominal: n.angKomitmen }
       ]), 'Posisi_Keuangan_Neraca');
 
       const ak = data.aruskas;
@@ -5253,8 +5283,8 @@
           <div class="font-extrabold pt-1">3. Laporan Posisi Keuangan (Neraca)</div>
           <table class="w-full border border-slate-300 text-[11px]">
             <tbody>
-              <tr><td class="p-1.5 border font-semibold">Aset Lancar (Kas + Bank + Piutang SDM) + Nilai Buku Aset Tetap</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalAset)}</td></tr>
-              <tr><td class="p-1.5 border font-semibold">Total Liabilitas (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
+              <tr><td class="p-1.5 border font-semibold">Aset Lancar (Kas + Bank + Piutang Siswa POS ${formatRp(n.posPiutangSiswa)} + Piutang SDM) + Nilai Buku Aset Tetap</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalAset)}</td></tr>
+              <tr><td class="p-1.5 border font-semibold">Total Liabilitas termasuk Pendapatan Ditangguhkan (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
             </tbody>
           </table>
 
