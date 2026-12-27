@@ -2143,7 +2143,7 @@
 
       const entries = [];
 
-      // 1. Transaksi POS Siswa -> Cash ke ACC-KAS-LOKET, Transfer Bank langsung ke Bank tujuan
+      // 1. Transaksi POS Siswa -> pecah per Target_TA (dari DB_Transaksi_POS_Detail) agar TA Berjalan, Tunggakan TA Lalu, & Uang Muka SPMB TA Berikutnya terpisah akurat
       (keuState.posTransactions || []).forEach(p => {
         const isPosCash = (() => {
           const mm = String(p.Metode_Bayar || '').trim().toLowerCase();
@@ -2154,28 +2154,52 @@
         const targetAcc = isPosCash
           ? (accounts.find(a => a.ID_Akun === 'ACC-KAS-LOKET') || resolveAccountMatch(accounts, p.Bank_Rekening, p.Metode_Bayar))
           : resolveAccountMatch(accounts, p.Bank_Rekening, p.Metode_Bayar);
-        entries.push({
-          ID: p.ID_Transaksi,
-          No_Bukti: p.No_Kwitansi,
-          Tanggal: p.Tanggal_Trx,
-          Tahun_Ajaran: p.Tahun_Ajaran,
-          Jenis: 'PENERIMAAN',
-          Sumber: 'POS_SISWA',
-          Entitas: targetAcc ? targetAcc.Entitas_Pengelola : 'Unit Sekolah',
-          Unit: p.Unit_Sekolah || '-',
-          Kode_COA: '4101',
-          Nama_COA: 'Penerimaan Pembayaran Siswa (POS)',
-          ID_Akun_Kas: targetAcc ? targetAcc.ID_Akun : '',
-          Nama_Akun_Kas: targetAcc ? targetAcc.Nama_Akun : (p.Bank_Rekening || p.Metode_Bayar),
-          ID_Akun_Tujuan: '',
-          Nama_Akun_Tujuan: '',
-          Nominal: p.Nominal,
-          Pihak: `${p.Nama_Siswa} (${p.NIS || '-'})`,
-          Uraian: p.Uraian,
-          No_Ref: p.No_Ref,
-          Jenis_Pengeluaran: 'Pembayaran Siswa POS',
-          Disetujui_Oleh: '',
-          Editable: false
+        const kasTa = String(p.Kas_TA || p.Tahun_Ajaran || keuState.activeTA || '2026/2027').trim();
+        const splits = (Array.isArray(p.Target_Splits) && p.Target_Splits.length)
+          ? p.Target_Splits
+          : [{ Target_TA: p.Tahun_Ajaran || kasTa, Nominal: p.Nominal, Is_Saldo_Awal: /saldo\s*awal/i.test(String(p.Uraian || '')) }];
+
+        splits.forEach((sp, spIdx) => {
+          const nom = Number(sp.Nominal || 0);
+          if (!(nom > 0)) return;
+          const targetTa = String(sp.Target_TA || kasTa).trim();
+          const isSaldoAwal = !!sp.Is_Saldo_Awal;
+          const isPriorTag = isSaldoAwal || (targetTa && kasTa && targetTa < kasTa);
+          const isFutureTag = !isPriorTag && targetTa && kasTa && targetTa > kasTa;
+          const coaCode = isPriorTag ? '4105' : '4101';
+          const coaName = isFutureTag
+            ? `Uang Muka Daftar Ulang SPMB (TA ${targetTa})`
+            : (isPriorTag ? 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)' : 'Pendapatan Pendidikan TA Berjalan (POS)');
+          const jenisLbl = isFutureTag
+            ? `Uang Muka SPMB (TA ${targetTa})`
+            : (isPriorTag ? `Pelunasan Piutang TA ${targetTa}` : 'Pembayaran Siswa TA Berjalan');
+
+          entries.push({
+            ID: splits.length > 1 ? `${p.ID_Transaksi}#${spIdx + 1}` : p.ID_Transaksi,
+            No_Bukti: p.No_Kwitansi,
+            Tanggal: p.Tanggal_Trx,
+            Tahun_Ajaran: kasTa,
+            Kas_TA: kasTa,
+            Target_TA: targetTa,
+            Is_Saldo_Awal: isSaldoAwal,
+            Jenis: 'PENERIMAAN',
+            Sumber: 'POS_SISWA',
+            Entitas: targetAcc ? targetAcc.Entitas_Pengelola : 'Unit Sekolah',
+            Unit: p.Unit_Sekolah || '-',
+            Kode_COA: coaCode,
+            Nama_COA: coaName,
+            ID_Akun_Kas: targetAcc ? targetAcc.ID_Akun : '',
+            Nama_Akun_Kas: targetAcc ? targetAcc.Nama_Akun : (p.Bank_Rekening || p.Metode_Bayar),
+            ID_Akun_Tujuan: '',
+            Nama_Akun_Tujuan: '',
+            Nominal: nom,
+            Pihak: `${p.Nama_Siswa} (${p.NIS || '-'})`,
+            Uraian: splits.length > 1 ? `[TA ${targetTa}] ${p.Uraian}` : p.Uraian,
+            No_Ref: p.No_Ref,
+            Jenis_Pengeluaran: jenisLbl,
+            Disetujui_Oleh: '',
+            Editable: false
+          });
         });
       });
 
@@ -4662,7 +4686,12 @@
 
     function buildConsolidatedSummaryData() {
       const ledger = computeConsolidatedLedger(false);
-      const nonMutasi = ledger.entries.filter(e => e.Jenis !== 'MUTASI');
+      const selTa = document.getElementById('globalTaFilter')?.value || 'ALL';
+      const selEnt = document.getElementById('globalEntitasFilter')?.value || 'ALL';
+      const curActiveTa = String(keuState.activeTA || '2026/2027').trim();
+      const refTaReport = selTa === 'ALL' ? curActiveTa : selTa;
+      const refTaNeraca = (selTa !== 'ALL' && selTa > curActiveTa) ? selTa : curActiveTa;
+
       const revByPos = {};
       const expByPos = {};
       const revTanpaPos = {};
@@ -4671,7 +4700,9 @@
       const expTerikatPos = {};
       const byEntity = {};
 
-      let cfOpInPos = 0;
+      let cfOpInPosBerjalan = 0;
+      let cfOpInPosTunggakan = 0;
+      let cfOpInPosUangMuka = 0;
       let cfOpInOther = 0;
       let cfOpOutSdm = 0;
       let cfOpOutAng = 0;
@@ -4679,37 +4710,122 @@
       let cfInvOut = 0;
       let cfFinOut = 0;
 
-      nonMutasi.forEach(e => {
+      // Arus Kas & Beban/Pendapatan Non-POS dihitung dari transaksi periode terfilter (Kas_TA / Tahun_Ajaran)
+      const nonMutasiFiltered = ledger.entries.filter(e => e.Jenis !== 'MUTASI');
+      nonMutasiFiltered.forEach(e => {
         const cls = classifyEntryForFinancialStatements(e);
+        if (cls === 'PENDAPATAN') {
+          if (e.Sumber === 'POS_SISWA') {
+            const tTa = String(e.Target_TA || e.Tahun_Ajaran || curActiveTa).trim();
+            const kTa = String(e.Kas_TA || e.Tahun_Ajaran || curActiveTa).trim();
+            if (e.Is_Saldo_Awal || (tTa && kTa && tTa < kTa)) {
+              cfOpInPosTunggakan += e.Nominal;
+            } else if (tTa && kTa && tTa > kTa) {
+              cfOpInPosUangMuka += e.Nominal;
+            } else {
+              cfOpInPosBerjalan += e.Nominal;
+            }
+            return; // Pendapatan POS di Laporan Aktivitas dihitung berdasarkan Target_TA (ISAK 35 Opsi A) di bawah
+          } else {
+            cfOpInOther += e.Nominal;
+          }
+        } else if (cls === 'INVESTASI') {
+          cfInvOut += e.Nominal;
+          return;
+        } else if (cls === 'PEMBIAYAAN') {
+          cfFinOut += e.Nominal;
+          return;
+        } else {
+          if (e.Sumber === 'ANGGARAN' || e.Sumber === 'ANGGARAN_CAIR') cfOpOutAng += e.Nominal;
+          else if (e.Sumber === 'HRIS_GAJI' || String(e.Kode_COA || '') === '5101') cfOpOutSdm += e.Nominal;
+          else cfOpOutOps += e.Nominal;
+        }
+
         const key = `${e.Kode_COA || '-'} • ${e.Nama_COA}`;
         const pemb = resolveEntryPembatasanIsak35(e);
         if (cls === 'PENDAPATAN') {
           revByPos[key] = (revByPos[key] || 0) + e.Nominal;
           if (pemb === 'Dengan Pembatasan') revTerikatPos[key] = (revTerikatPos[key] || 0) + e.Nominal;
           else revTanpaPos[key] = (revTanpaPos[key] || 0) + e.Nominal;
-          if (e.Sumber === 'POS_SISWA') cfOpInPos += e.Nominal;
-          else cfOpInOther += e.Nominal;
-        } else if (cls === 'INVESTASI') {
-          cfInvOut += e.Nominal;
-        } else if (cls === 'PEMBIAYAAN') {
-          cfFinOut += e.Nominal;
         } else {
           expByPos[key] = (expByPos[key] || 0) + e.Nominal;
           if (pemb === 'Dengan Pembatasan') expTerikatPos[key] = (expTerikatPos[key] || 0) + e.Nominal;
           else expTanpaPos[key] = (expTanpaPos[key] || 0) + e.Nominal;
-          if (e.Sumber === 'ANGGARAN' || e.Sumber === 'ANGGARAN_CAIR') cfOpOutAng += e.Nominal;
-          else if (e.Sumber === 'HRIS_GAJI' || String(e.Kode_COA || '') === '5101') cfOpOutSdm += e.Nominal;
-          else cfOpOutOps += e.Nominal;
         }
 
         const entK = (e.Entitas === 'Unit Sekolah' && e.Unit && e.Unit !== '-') ? `Unit Sekolah • ${e.Unit}` : e.Entitas;
         if (!byEntity[entK]) byEntity[entK] = { name: entK, posIn: 0, otherIn: 0, angOut: 0, otherOut: 0 };
-        if (e.Jenis === 'PENERIMAAN') {
-          if (e.Sumber === 'POS_SISWA') byEntity[entK].posIn += e.Nominal;
-          else byEntity[entK].otherIn += e.Nominal;
-        } else {
+        if (e.Jenis === 'PENERIMAAN') byEntity[entK].otherIn += e.Nominal;
+        else {
           if (e.Sumber === 'ANGGARAN' || e.Sumber === 'ANGGARAN_CAIR') byEntity[entK].angOut += e.Nominal;
           else byEntity[entK].otherOut += e.Nominal;
+        }
+      });
+
+      const cfOpInPos = cfOpInPosBerjalan + cfOpInPosTunggakan + cfOpInPosUangMuka;
+
+      // Laporan Penghasilan Komprehensif & Posisi Keuangan untuk POS_SISWA:
+      // 1) Target_TA > refTa -> Uang Muka SPMB TA Berikutnya (Liabilitas, BELUM diakui sebagai Pendapatan)
+      // 2) Target_TA < refTa / Is_Saldo_Awal -> 4105 Penerimaan Pelunasan Piutang TA Sebelumnya (diakui saat kas diterima pada selTa)
+      // 3) Target_TA == refTa -> 4101 Pendapatan Pendidikan TA Berjalan (termasuk Uang Muka SPMB TA sebelumnya yg TA-nya kini berjalan)
+      let allRevTanpa = 0;
+      let allExpTanpa = 0;
+      let allRevTerikat = 0;
+      let allExpTerikat = 0;
+      let allPiutangSdm = 0;
+      let allAsetModal = 0;
+      let allUangMukaSpmb = 0;
+      const uangMukaByTa = {};
+
+      (ledger.allEntries || []).forEach(e => {
+        if (e.Sumber === 'POS_SISWA' && e.Jenis === 'PENERIMAAN') {
+          const tTa = String(e.Target_TA || e.Tahun_Ajaran || curActiveTa).trim();
+          const kTa = String(e.Kas_TA || e.Tahun_Ajaran || curActiveTa).trim();
+          const isPriorTag = e.Is_Saldo_Awal || (tTa && refTaNeraca && tTa < refTaNeraca);
+          const isFutureNeraca = !isPriorTag && tTa && refTaNeraca && tTa > refTaNeraca;
+
+          if (isFutureNeraca) {
+            allUangMukaSpmb += e.Nominal;
+            uangMukaByTa[tTa] = (uangMukaByTa[tTa] || 0) + e.Nominal;
+          } else {
+            allRevTanpa += e.Nominal;
+          }
+
+          // Evaluasi masuk ke Laporan Penghasilan Komprehensif (Aktivitas) periode terfilter
+          if (selEnt !== 'ALL' && e.Entitas !== selEnt) return;
+          const isFutureReport = !(e.Is_Saldo_Awal || (tTa && refTaReport && tTa < refTaReport)) && (tTa && refTaReport && tTa > refTaReport);
+          if (isFutureReport) return;
+
+          const inPeriodAktivitas = (selTa === 'ALL')
+            || (kTa === selTa && (e.Is_Saldo_Awal || tTa <= selTa))
+            || (kTa < selTa && tTa === selTa);
+          if (!inPeriodAktivitas) return;
+
+          const isPriorForReport = e.Is_Saldo_Awal || (tTa && refTaReport && tTa < refTaReport);
+          const coaKey = isPriorForReport
+            ? '4105 • Penerimaan Pelunasan Piutang TA Sebelumnya (POS)'
+            : '4101 • Pendapatan Pendidikan TA Berjalan (POS)';
+          revByPos[coaKey] = (revByPos[coaKey] || 0) + e.Nominal;
+          revTanpaPos[coaKey] = (revTanpaPos[coaKey] || 0) + e.Nominal;
+
+          const entK = (e.Entitas === 'Unit Sekolah' && e.Unit && e.Unit !== '-') ? `Unit Sekolah • ${e.Unit}` : e.Entitas;
+          if (!byEntity[entK]) byEntity[entK] = { name: entK, posIn: 0, otherIn: 0, angOut: 0, otherOut: 0 };
+          byEntity[entK].posIn += e.Nominal;
+          return;
+        }
+
+        const cls = classifyEntryForFinancialStatements(e);
+        const pemb = resolveEntryPembatasanIsak35(e);
+        if (cls === 'PENDAPATAN') {
+          if (pemb === 'Dengan Pembatasan') allRevTerikat += e.Nominal;
+          else allRevTanpa += e.Nominal;
+        } else if (cls === 'BEBAN_AKTIVITAS') {
+          if (pemb === 'Dengan Pembatasan') allExpTerikat += e.Nominal;
+          else allExpTanpa += e.Nominal;
+        } else if (cls === 'PEMBIAYAAN') {
+          allPiutangSdm += e.Nominal;
+        } else if (cls === 'INVESTASI') {
+          allAsetModal += e.Nominal;
         }
       });
 
@@ -4735,37 +4851,27 @@
       const saldoKasAll = kasTunaiAkhir + kasBankAkhir;
       const saldoAwalAll = ledger.allAccounts.reduce((a, b) => a + b.Saldo_Awal, 0);
 
-      let allRevTanpa = 0;
-      let allExpTanpa = 0;
-      let allRevTerikat = 0;
-      let allExpTerikat = 0;
-      let allPiutangSdm = 0;
-      let allAsetModal = 0;
-      (ledger.allEntries || []).forEach(e => {
-        const cls = classifyEntryForFinancialStatements(e);
-        const pemb = resolveEntryPembatasanIsak35(e);
-        if (cls === 'PENDAPATAN') {
-          if (pemb === 'Dengan Pembatasan') allRevTerikat += e.Nominal;
-          else allRevTanpa += e.Nominal;
-        } else if (cls === 'BEBAN_AKTIVITAS') {
-          if (pemb === 'Dengan Pembatasan') allExpTerikat += e.Nominal;
-          else allExpTanpa += e.Nominal;
-        } else if (cls === 'PEMBIAYAAN') {
-          allPiutangSdm += e.Nominal;
-        } else if (cls === 'INVESTASI') {
-          allAsetModal += e.Nominal;
-        }
-      });
-
       const st = keuState.settings || {};
       const asetTetapAwal = Math.max(0, Number(st.ISAK35_ASET_TETAP_AWAL || 0));
       const akumPenyusutan = Math.max(0, Number(st.ISAK35_AKUM_PENYUSUTAN || 0));
       const liabilitasPendek = Math.max(0, Number(st.ISAK35_LIABILITAS_PENDEK || 0));
       const liabilitasPanjang = Math.max(0, Number(st.ISAK35_LIABILITAS_PANJANG || 0));
       const posPiutangSiswa = Math.max(0, Number(keuState.posTotalPiutang || 0));
+      const bd = keuState.posPiutangBreakdown || {
+        activeTA: curActiveTa,
+        taBerjalan: posPiutangSiswa,
+        taLalu: 0,
+        taLaluAktif: 0,
+        taLaluAlumni: 0,
+        taLaluByTa: {},
+        spmbSudahDp: 0,
+        spmbSudahDpCount: 0,
+        spmbBelumDp: 0,
+        spmbBelumDpCount: 0
+      };
       const liabilitasAwalBase = liabilitasPendek + liabilitasPanjang;
-      const liabilitasPendekPlusPos = liabilitasPendek + posPiutangSiswa;
-      const totalLiabilitas = liabilitasAwalBase + posPiutangSiswa;
+      const liabilitasPendekPlusPos = liabilitasPendek + posPiutangSiswa + allUangMukaSpmb;
+      const totalLiabilitas = liabilitasAwalBase + posPiutangSiswa + allUangMukaSpmb;
 
       const nilaiBukuAsetTetap = asetTetapAwal + allAsetModal - akumPenyusutan;
       const totalAsetNeraca = saldoKasAll + allPiutangSdm + posPiutangSiswa + nilaiBukuAsetTetap;
@@ -4796,7 +4902,6 @@
       const kasAwalArus = kasAkhirArus - kenaikanKas;
 
       // Catatan Posisi Lintas Modul & Rincian TA
-      const selTa = document.getElementById('globalTaFilter')?.value || 'ALL';
       const byTaMap = keuState.posPiutangByTa || {};
       const posPiutangSelectedTa = selTa !== 'ALL' ? Number(byTaMap[selTa] || 0) : posPiutangSiswa;
       const hrisLoanPending = (keuState.hrisApprovedLoans || []).reduce((a, b) => a + Number(b.Sisa_Pinjaman || b.Nominal || 0), 0);
@@ -4847,6 +4952,8 @@
           totalAset: totalAsetNeraca,
           liabilitasPendek,
           liabilitasPendekPlusPos,
+          allUangMukaSpmb,
+          uangMukaByTa,
           liabilitasPanjang,
           kewajiban: totalLiabilitas,
           saldoAwalEkuitas: asetNetoAwalTotal,
@@ -4859,13 +4966,14 @@
           surplusPeriodeLain,
           totalKewajibanEkuitas: totalEkuitasNeraca,
           posPiutangSiswa,
+          posPiutangBreakdown: bd,
           posPiutangSelectedTa,
           posPiutangFilterTaLabel: selTa,
           hrisLoanPending,
           angKomitmen
         },
         aruskas: {
-          cfOpInPos, cfOpInOther,
+          cfOpInPos, cfOpInPosBerjalan, cfOpInPosTunggakan, cfOpInPosUangMuka, cfOpInOther,
           cfOpOutSdm, cfOpOutAng, cfOpOutOps,
           cfOperasiNet,
           cfInvOut, cfInvestasiNet,
@@ -4981,6 +5089,18 @@
         `;
       } else if (laporanTab === 'neraca') {
         const n = data.neraca;
+        const bd = n.posPiutangBreakdown || {};
+        const taLaluTags = Object.entries(bd.taLaluByTa || {})
+          .sort((a, b) => String(b[0]).localeCompare(String(a[0])))
+          .map(([t, info]) => {
+            const detParts = [];
+            if (info.aktif > 0) detParts.push(`Aktif ${formatRp(info.aktif)}`);
+            if (info.alumni > 0) detParts.push(`Alumni ${formatRp(info.alumni)}`);
+            return `TA ${escHtml(t)}: ${formatRp(info.total)}${detParts.length ? ' (' + detParts.join(', ') + ')' : ''}`;
+          }).join(' • ');
+        const umTags = Object.entries(n.uangMukaByTa || {})
+          .map(([t, amt]) => `TA ${escHtml(t)}: ${formatRp(amt)}`)
+          .join(' • ');
         const diff = Math.abs(n.totalAset - n.totalKewajibanEkuitas);
         pane.innerHTML = `
           <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-[11px] flex flex-wrap justify-between items-center gap-2">
@@ -4999,7 +5119,10 @@
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Lancar</td></tr>
                     <tr><td class="py-2 px-3">Kas Tunai (Seluruh Unit &amp; Bendahara)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.kasTunaiAkhir)}</td></tr>
                     <tr><td class="py-2 px-3">Saldo Rekening Bank Yayasan &amp; Unit</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.kasBankAkhir)}</td></tr>
-                    <tr><td class="py-2 px-3 font-semibold text-sky-900">Piutang Biaya Pendidikan Siswa (POS)</td><td class="py-2 px-3 text-right font-bold text-sky-900">${formatRp(n.posPiutangSiswa)}</td></tr>
+                    <tr class="bg-sky-50/50"><td class="py-2 px-3 font-semibold text-sky-950">Piutang Biaya Pendidikan Siswa (POS Total Neraca)</td><td class="py-2 px-3 text-right font-extrabold text-sky-950">${formatRp(n.posPiutangSiswa)}</td></tr>
+                    <tr><td class="py-1.5 pl-6 pr-3 text-[11px] text-slate-700">&bull; Piutang Siswa TA Berjalan (${escHtml(bd.activeTA || '2026/2027')})</td><td class="py-1.5 px-3 text-right font-semibold text-sky-800">${formatRp(bd.taBerjalan || 0)}</td></tr>
+                    <tr><td class="py-1.5 pl-6 pr-3 text-[11px] text-slate-700"><div>&bull; Piutang Tunggakan TA Sebelumnya</div>${taLaluTags ? `<div class="text-[10px] text-slate-500 mt-0.5">${taLaluTags}</div>` : ''}</td><td class="py-1.5 px-3 text-right font-semibold text-sky-800">${formatRp(bd.taLalu || 0)}</td></tr>
+                    <tr><td class="py-1.5 pl-6 pr-3 text-[11px] text-slate-700">&bull; Piutang Daftar Ulang SPMB (Sudah DP${bd.spmbSudahDpCount ? ' &bull; ' + bd.spmbSudahDpCount + ' Calon' : ''})</td><td class="py-1.5 px-3 text-right font-semibold text-sky-800">${formatRp(bd.spmbSudahDp || 0)}</td></tr>
                     <tr><td class="py-2 px-3">Piutang Pembiayaan / Pinjaman SDM (Pos 5102)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.allPiutangSdm)}</td></tr>
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Tidak Lancar (Aset Tetap &amp; Investasi)</td></tr>
                     <tr><td class="py-2 px-3">Aset Tetap Awal (Sebelum Aplikasi)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.asetTetapAwal)}</td></tr>
@@ -5020,7 +5143,8 @@
                   <tbody class="divide-y divide-slate-100">
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Liabilitas (Kewajiban)</td></tr>
                     <tr><td class="py-2 px-3">Liabilitas Jangka Pendek / Hutang Usaha &amp; Titipan</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPendek)}</td></tr>
-                    <tr><td class="py-2 px-3 font-semibold text-amber-900">Pendapatan Pendidikan Ditangguhkan (Tagihan POS Belum Terbayar)</td><td class="py-2 px-3 text-right font-bold text-amber-900">${formatRp(n.posPiutangSiswa)}</td></tr>
+                    <tr><td class="py-2 px-3 font-semibold text-indigo-900"><div>Uang Muka / Pendapatan Diterima di Muka SPMB (TA Berikutnya)</div>${umTags ? `<div class="text-[10px] text-indigo-600 font-normal mt-0.5">${umTags}</div>` : ''}</td><td class="py-2 px-3 text-right font-bold text-indigo-900">${formatRp(n.allUangMukaSpmb || 0)}</td></tr>
+                    <tr><td class="py-2 px-3 font-semibold text-amber-900">Pendapatan Pendidikan Ditangguhkan (Sisa Tagihan POS Belum Terbayar)</td><td class="py-2 px-3 text-right font-bold text-amber-900">${formatRp(n.posPiutangSiswa)}</td></tr>
                     <tr><td class="py-2 px-3">Liabilitas Jangka Panjang</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPanjang)}</td></tr>
                     <tr class="bg-slate-50 font-bold"><td class="py-2 px-3">Subtotal Liabilitas</td><td class="py-2 px-3 text-right">${formatRp(n.kewajiban)}</td></tr>
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Neto (Ekuitas Nonlaba)</td></tr>
@@ -5035,8 +5159,9 @@
               </div>
             </div>
           </div>
-          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px]">
-            <div><div class="text-amber-800 font-bold">CaLK: Rincian Piutang Siswa POS (${n.posPiutangFilterTaLabel === 'ALL' ? 'Semua TA' : 'TA ' + escHtml(n.posPiutangFilterTaLabel)})</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.posPiutangSelectedTa)}</div>${n.posPiutangFilterTaLabel !== 'ALL' ? `<div class="text-[10px] text-amber-700">Total Kumulatif Lintas TA (di Neraca): ${formatRp(n.posPiutangSiswa)}</div>` : ''}</div>
+          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 grid grid-cols-1 md:grid-cols-4 gap-3 text-[11px]">
+            <div><div class="text-amber-800 font-bold">CaLK: Rincian Piutang Siswa POS (${n.posPiutangFilterTaLabel === 'ALL' ? 'Semua TA' : 'TA ' + escHtml(n.posPiutangFilterTaLabel)})</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.posPiutangSelectedTa)}</div>${n.posPiutangFilterTaLabel !== 'ALL' ? `<div class="text-[10px] text-amber-700">Total Diakui di Neraca: ${formatRp(n.posPiutangSiswa)}</div>` : ''}</div>
+            <div><div class="text-amber-800 font-bold">CaLK: Potensi Tagihan SPMB Belum DP</div><div class="text-sm font-extrabold text-amber-950">${formatRp(bd.spmbBelumDp || 0)}</div><div class="text-[10px] text-amber-700">${bd.spmbBelumDpCount || 0} calon siswa belum bayar (dikecualikan dari Aset Neraca)</div></div>
             <div><div class="text-amber-800 font-bold">CaLK: Pinjaman Karyawan Disetujui (Modul HRIS)</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.hrisLoanPending)}</div></div>
             <div><div class="text-amber-800 font-bold">CaLK: Komitmen Anggaran / PPD Approved Belum Cair</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.angKomitmen)}</div></div>
           </div>
@@ -5052,7 +5177,9 @@
             <table class="w-full text-xs text-left">
               <tbody class="divide-y divide-slate-100">
                 <tr class="bg-emerald-800 text-white font-extrabold"><td colspan="2" class="py-2 px-3.5">A. ARUS KAS DARI AKTIVITAS OPERASI</td></tr>
-                <tr><td class="py-2 px-4">Penerimaan Pembayaran Pendidikan Siswa (POS)</td><td class="py-2 px-4 text-right font-bold text-emerald-700">${formatRp(ak.cfOpInPos)}</td></tr>
+                <tr><td class="py-2 px-4">Penerimaan Pembayaran Pendidikan Siswa TA Berjalan (POS)</td><td class="py-2 px-4 text-right font-bold text-emerald-700">${formatRp(ak.cfOpInPosBerjalan)}</td></tr>
+                <tr><td class="py-2 px-4">Penerimaan Pelunasan Piutang TA Sebelumnya (POS)</td><td class="py-2 px-4 text-right font-bold text-emerald-700">${formatRp(ak.cfOpInPosTunggakan)}</td></tr>
+                <tr><td class="py-2 px-4">Penerimaan Uang Muka Daftar Ulang SPMB (TA Berikutnya)</td><td class="py-2 px-4 text-right font-bold text-indigo-700">${formatRp(ak.cfOpInPosUangMuka)}</td></tr>
                 <tr><td class="py-2 px-4">Penerimaan Bantuan, Donasi, Usaha &amp; Lainnya</td><td class="py-2 px-4 text-right font-bold text-emerald-700">${formatRp(ak.cfOpInOther)}</td></tr>
                 <tr><td class="py-2 px-4">Pengeluaran Beban Gaji, Tunjangan &amp; SDM (HRIS / 5101)</td><td class="py-2 px-4 text-right font-bold text-rose-700">(${formatRp(ak.cfOpOutSdm)})</td></tr>
                 <tr><td class="py-2 px-4">Pengeluaran Pencairan Program Anggaran (RKAS)</td><td class="py-2 px-4 text-right font-bold text-rose-700">(${formatRp(ak.cfOpOutAng)})</td></tr>
@@ -5158,28 +5285,35 @@
       ]), 'Perubahan_Aset_Neto');
 
       const n = data.neraca;
+      const bd = n.posPiutangBreakdown || {};
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
         { Sisi: 'ASET LANCAR', Uraian: 'Kas Tunai', Nominal: n.kasTunaiAkhir },
         { Sisi: 'ASET LANCAR', Uraian: 'Saldo Rekening Bank', Nominal: n.kasBankAkhir },
-        { Sisi: 'ASET LANCAR', Uraian: 'Piutang Biaya Pendidikan Siswa (POS)', Nominal: n.posPiutangSiswa },
+        { Sisi: 'ASET LANCAR', Uraian: `Piutang Siswa POS - TA Berjalan (${bd.activeTA || '2026/2027'})`, Nominal: bd.taBerjalan || 0 },
+        { Sisi: 'ASET LANCAR', Uraian: `Piutang Siswa POS - Tunggakan TA Sebelumnya (Aktif: ${formatRp(bd.taLaluAktif || 0)}, Alumni: ${formatRp(bd.taLaluAlumni || 0)})`, Nominal: bd.taLalu || 0 },
+        { Sisi: 'ASET LANCAR', Uraian: 'Piutang Daftar Ulang SPMB (Sudah DP)', Nominal: bd.spmbSudahDp || 0 },
         { Sisi: 'ASET LANCAR', Uraian: 'Piutang Pembiayaan / Pinjaman SDM (5102)', Nominal: n.allPiutangSdm },
         { Sisi: 'ASET TETAP', Uraian: 'Aset Tetap Awal (Sebelum Aplikasi)', Nominal: n.asetTetapAwal },
         { Sisi: 'ASET TETAP', Uraian: 'Penambahan Belanja Modal & Pembangunan (5401)', Nominal: n.allAsetModal },
         { Sisi: 'ASET TETAP', Uraian: 'Akumulasi Penyusutan Aset Tetap (-)', Nominal: -n.akumPenyusutan },
         { Sisi: 'TOTAL ASET', Uraian: 'TOTAL ASET', Nominal: n.totalAset },
         { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Pendek', Nominal: n.liabilitasPendek },
+        { Sisi: 'LIABILITAS', Uraian: 'Uang Muka / Pendapatan Diterima di Muka SPMB (TA Berikutnya)', Nominal: n.allUangMukaSpmb || 0 },
         { Sisi: 'LIABILITAS', Uraian: 'Pendapatan Pendidikan Ditangguhkan (Tagihan POS Belum Terbayar)', Nominal: n.posPiutangSiswa },
         { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Panjang', Nominal: n.liabilitasPanjang },
         { Sisi: 'ASET NETO', Uraian: 'Aset Neto Tanpa Pembatasan', Nominal: n.asetNetoAkhirTanpa },
         { Sisi: 'ASET NETO', Uraian: 'Aset Neto Dengan Pembatasan', Nominal: n.asetNetoAkhirTerikat },
         { Sisi: 'TOTAL LIABILITAS & ASET NETO', Uraian: 'TOTAL LIABILITAS & ASET NETO', Nominal: n.totalKewajibanEkuitas },
+        { Sisi: 'CaLK', Uraian: 'Potensi Tagihan SPMB Belum Bayar DP (Tidak Masuk Aset Neraca)', Nominal: bd.spmbBelumDp || 0 },
         { Sisi: 'CaLK', Uraian: 'Pinjaman Karyawan Disetujui (HRIS)', Nominal: n.hrisLoanPending },
         { Sisi: 'CaLK', Uraian: 'Komitmen Anggaran / PPD Approved Belum Cair', Nominal: n.angKomitmen }
       ]), 'Posisi_Keuangan_Neraca');
 
       const ak = data.aruskas;
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
-        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Pembayaran Siswa (POS)', Arus_Kas: ak.cfOpInPos },
+        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Pembayaran Siswa TA Berjalan (POS)', Arus_Kas: ak.cfOpInPosBerjalan },
+        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)', Arus_Kas: ak.cfOpInPosTunggakan },
+        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Uang Muka Daftar Ulang SPMB (TA Berikutnya)', Arus_Kas: ak.cfOpInPosUangMuka },
         { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Non-POS / Donasi / Lain', Arus_Kas: ak.cfOpInOther },
         { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Gaji & SDM (5101)', Arus_Kas: -ak.cfOpOutSdm },
         { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Pencairan Anggaran (RKAS)', Arus_Kas: -ak.cfOpOutAng },
@@ -5284,7 +5418,7 @@
           <table class="w-full border border-slate-300 text-[11px]">
             <tbody>
               <tr><td class="p-1.5 border font-semibold">Aset Lancar (Kas + Bank + Piutang Siswa POS ${formatRp(n.posPiutangSiswa)} + Piutang SDM) + Nilai Buku Aset Tetap</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalAset)}</td></tr>
-              <tr><td class="p-1.5 border font-semibold">Total Liabilitas termasuk Pendapatan Ditangguhkan (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
+              <tr><td class="p-1.5 border font-semibold">Total Liabilitas termasuk Uang Muka SPMB (${formatRp(n.allUangMukaSpmb || 0)}) &amp; Pendapatan Ditangguhkan (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
             </tbody>
           </table>
 
