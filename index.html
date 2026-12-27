@@ -5351,17 +5351,46 @@
       XLSX.writeFile(wb, filename);
     }
 
+    function getKeuYayasanLogoUrlUI() {
+      const u = String(keuState.settings?.LOGO_YAYASAN_URL || '').trim();
+      if (u && u !== 'logo.png' && !/logo_sit/i.test(u)) return u;
+      return 'logo.png';
+    }
+
+    function buildKeuYayasanPrintHeaderHtml_(docTitle, badgeHtml, subLine, dashedBorder) {
+      const st = keuState.settings || {};
+      const logoSrc = getKeuYayasanLogoUrlUI();
+      return `
+        <div class="${dashedBorder ? 'border-b-2 border-dashed border-slate-400' : 'border-b-2 border-slate-800'} pb-3 space-y-2">
+          <div class="flex items-center justify-center gap-3.5 text-left">
+            <img src="${escHtml(logoSrc)}" onerror="if(this.src.indexOf('yayasan-alqalam.github.io')<0){this.src='https://yayasan-alqalam.github.io/keuangan/logo.png';}else{this.style.display='none';}" alt="Logo Yayasan" class="w-16 h-16 object-contain shrink-0">
+            <div class="text-center flex-1">
+              <div class="font-extrabold text-base tracking-wide uppercase">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
+              ${st.ALAMAT_LEMBAGA ? `<div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA)}</div>` : ''}
+            </div>
+            <div class="w-16 shrink-0 hidden sm:block"></div>
+          </div>
+          <div class="text-center pt-1.5 border-t border-slate-300 space-y-1">
+            ${badgeHtml || ''}
+            ${docTitle ? `<div class="font-extrabold text-sm uppercase">${escHtml(docTitle)}</div>` : ''}
+            ${subLine ? `<div class="text-[10.5px] text-slate-600">${subLine}</div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
     function printJournalVoucher(id) {
       const j = (keuState.journals || []).find(x => x.ID_Trx === id);
       if (!j) return;
       const st = keuState.settings || {};
       document.getElementById('printDocModalTitle').innerText = `Bukti Transaksi ${j.No_Bukti}`;
       document.getElementById('printDocArea').innerHTML = `
-        <div class="text-center border-b-2 border-dashed border-slate-400 pb-3 space-y-1">
-          <div class="font-extrabold text-sm">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
-          <div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA || '')}</div>
-          <div class="inline-block px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[10px]">BUKTI ${escHtml(j.Jenis_Trx)} KAS/BANK</div>
-        </div>
+        ${buildKeuYayasanPrintHeaderHtml_(
+          '',
+          `<div class="inline-block px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[10px]">BUKTI ${escHtml(j.Jenis_Trx)} KAS/BANK</div>`,
+          '',
+          true
+        )}
         <div class="grid grid-cols-2 gap-y-1.5 text-[11px] border-b pb-3">
           <div>No. Bukti: <strong>${escHtml(j.No_Bukti)}</strong></div>
           <div class="text-right">Tanggal: <strong>${escHtml(j.Tanggal_Trx)}</strong></div>
@@ -5387,13 +5416,17 @@
       const n = data.neraca;
       const pan = data.perubahanAsetNeto;
       const ak = data.aruskas;
+      const selTa = document.getElementById('globalTaFilter')?.value || 'ALL';
+      const selEnt = document.getElementById('globalEntitasFilter')?.value || 'ALL';
+      const subPeriode = `Periode: <strong>${selTa === 'ALL' ? 'Semua Tahun Ajaran' : 'TA ' + escHtml(selTa)}</strong> &bull; Entitas: <strong>${escHtml(selEnt === 'ALL' ? 'Konsolidasi Semua Entitas' : selEnt)}</strong>`;
       document.getElementById('printDocModalTitle').innerText = 'Laporan Keuangan Yayasan (Standar ISAK 35)';
       document.getElementById('printDocArea').innerHTML = `
-        <div class="text-center border-b-2 border-slate-800 pb-3 space-y-1">
-          <div class="font-extrabold text-base">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
-          <div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA || '')}</div>
-          <div class="font-extrabold text-sm pt-1">LAPORAN KEUANGAN NONLABA KONSOLIDASI (STANDAR ISAK 35)</div>
-        </div>
+        ${buildKeuYayasanPrintHeaderHtml_(
+          'LAPORAN KEUANGAN NONLABA KONSOLIDASI (STANDAR ISAK 35)',
+          '',
+          subPeriode,
+          false
+        )}
         <div class="space-y-3 text-[11px]">
           <div class="font-extrabold">1. Laporan Penghasilan Komprehensif</div>
           <table class="w-full border border-slate-300 text-[11px]">
