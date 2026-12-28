@@ -1891,6 +1891,19 @@
       return DEFAULT_KEUANGAN_API_URL;
     }
 
+    function notifyKeuMutated_(fn) {
+      if (!/^(save|delete|upload|execute|create|submit|advance|cancel|post|void|update|verify|approve|toggle)/i.test(String(fn || ''))) return;
+      const msg = { type: 'alqalam-module-mutated', sourceApp: 'keuangan', fn: String(fn || ''), ts: Date.now() };
+      try { localStorage.setItem('ALQALAM_LAST_MUTATION_V1', String(msg.ts)); } catch (e) {}
+      try { if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*'); } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          if (!window.__alqalamSyncBc) window.__alqalamSyncBc = new BroadcastChannel('alqalam_erp_sync_v1');
+          window.__alqalamSyncBc.postMessage(msg);
+        }
+      } catch (e) {}
+    }
+
     async function callKeuApi(fn, args = []) {
       if (isRunningInsideGas()) {
         return new Promise((resolve, reject) => {
@@ -1898,7 +1911,10 @@
             .withSuccessHandler(res => {
               if (!res) reject(new Error('Respon kosong dari server GAS (' + fn + ').'));
               else if (res.success === false) reject(new Error(res.error || 'Proses gagal.'));
-              else resolve(res);
+              else {
+                notifyKeuMutated_(fn);
+                resolve(res);
+              }
             })
             .withFailureHandler(err => reject(err));
           if (typeof runner[fn] === 'function') runner[fn].apply(runner, args);
@@ -1916,6 +1932,7 @@
       let parsed;
       try { parsed = JSON.parse(text); } catch (e) { throw new Error('Respon server tidak valid: ' + text.slice(0, 120)); }
       if (!parsed || parsed.success === false) throw new Error((parsed && parsed.error) || 'Permintaan gagal.');
+      notifyKeuMutated_(fn);
       return parsed;
     }
 
@@ -2105,12 +2122,38 @@
       });
     }
 
-    async function reloadKeuanganData(showToast, forceFullSync) {
+    let __keuAutoSyncTimer = null;
+    let __keuLastSyncAt = 0;
+    function scheduleKeuAutoSync_() {
+      if (!keuState || !keuState.user) return;
+      if (Date.now() - __keuLastSyncAt < 1800) return;
+      clearTimeout(__keuAutoSyncTimer);
+      __keuAutoSyncTimer = setTimeout(() => {
+        if (!keuState || !keuState.user) return;
+        __keuLastSyncAt = Date.now();
+        reloadKeuanganData(false, true, true);
+      }, 250);
+    }
+    window.addEventListener('message', ev => {
+      if (ev && ev.data && ev.data.type === 'alqalam-auto-sync') scheduleKeuAutoSync_();
+    });
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        if (!window.__alqalamSyncBc) window.__alqalamSyncBc = new BroadcastChannel('alqalam_erp_sync_v1');
+        window.__alqalamSyncBc.addEventListener('message', ev => {
+          const d = ev && ev.data;
+          if (d && d.type === 'alqalam-module-mutated' && d.sourceApp !== 'keuangan') scheduleKeuAutoSync_();
+        });
+      }
+    } catch (e) {}
+
+    async function reloadKeuanganData(showToast, forceFullSync, forceBypassCache) {
+      const bypass = !!(showToast || forceBypassCache);
       try {
-        if (forceFullSync || !keuState.accounts.length) {
-          const snap = !showToast ? await idbGetCacheKeu_('ALQALAM_KEU_SNAP_V1') : null;
-          const clientVer = (!showToast && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
-          let data = await callKeuApi('getInitialKeuanganData', [!!showToast, clientVer]);
+        if (forceFullSync || bypass || !keuState.accounts.length) {
+          const snap = !bypass ? await idbGetCacheKeu_('ALQALAM_KEU_SNAP_V1') : null;
+          const clientVer = (!bypass && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
+          let data = await callKeuApi('getInitialKeuanganData', [bypass, clientVer]);
           if (data && data.unchanged && snap && snap.data) {
             if (keuState.accounts && keuState.accounts.length) return;
             data = snap.data;
