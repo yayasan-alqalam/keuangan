@@ -2429,15 +2429,20 @@
           if (!(nom > 0)) return;
           const targetTa = String(sp.Target_TA || kasTa).trim();
           const isSaldoAwal = !!sp.Is_Saldo_Awal;
+          const isSeragam = !!sp.Is_Seragam;
           const isPriorTag = isSaldoAwal || (targetTa && kasTa && targetTa < kasTa);
           const isFutureTag = !isPriorTag && targetTa && kasTa && targetTa > kasTa;
-          const coaCode = isPriorTag ? '4105' : '4101';
-          const coaName = isFutureTag
-            ? `Uang Muka Daftar Ulang SPMB (TA ${targetTa})`
-            : (isPriorTag ? 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)' : 'Pendapatan Pendidikan TA Berjalan (POS)');
-          const jenisLbl = isFutureTag
-            ? `Uang Muka SPMB (TA ${targetTa})`
-            : (isPriorTag ? `Pelunasan Piutang TA ${targetTa}` : 'Pembayaran Siswa TA Berjalan');
+          const coaCode = isSeragam ? '2101' : (isPriorTag ? '4105' : '4101');
+          const coaName = isSeragam
+            ? 'Dana Titipan Seragam Koperasi (POS)'
+            : (isFutureTag
+              ? `Uang Muka Daftar Ulang SPMB (TA ${targetTa})`
+              : (isPriorTag ? 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)' : 'Pendapatan Pendidikan TA Berjalan (POS)'));
+          const jenisLbl = isSeragam
+            ? `Titipan Seragam Koperasi (TA ${targetTa})`
+            : (isFutureTag
+              ? `Uang Muka SPMB (TA ${targetTa})`
+              : (isPriorTag ? `Pelunasan Piutang TA ${targetTa}` : 'Pembayaran Siswa TA Berjalan'));
 
           entries.push({
             ID: splits.length > 1 ? `${p.ID_Transaksi}#${spIdx + 1}` : p.ID_Transaksi,
@@ -2447,9 +2452,11 @@
             Kas_TA: kasTa,
             Target_TA: targetTa,
             Is_Saldo_Awal: isSaldoAwal,
+            Is_Seragam: isSeragam,
+            Is_Koperasi_Titipan: isSeragam,
             Jenis: 'PENERIMAAN',
             Sumber: 'POS_SISWA',
-            Entitas: targetAcc ? targetAcc.Entitas_Pengelola : 'Unit Sekolah',
+            Entitas: isSeragam ? 'Koperasi' : (targetAcc ? targetAcc.Entitas_Pengelola : 'Unit Sekolah'),
             Unit: p.Unit_Sekolah || '-',
             Kode_COA: coaCode,
             Nama_COA: coaName,
@@ -2459,7 +2466,7 @@
             Nama_Akun_Tujuan: '',
             Nominal: nom,
             Pihak: `${p.Nama_Siswa} (${p.NIS || '-'})`,
-            Uraian: splits.length > 1 ? `[TA ${targetTa}] ${p.Uraian}` : p.Uraian,
+            Uraian: splits.length > 1 ? `[TA ${targetTa}]${isSeragam ? ' [Titipan Seragam]' : ''} ${p.Uraian}` : p.Uraian,
             No_Ref: p.No_Ref,
             Jenis_Pengeluaran: jenisLbl,
             Disetujui_Oleh: '',
@@ -2487,7 +2494,9 @@
         const srcAcc = resolveAccountMatch(accounts, d.Akun_Kas_Bank, d.Metode_Cair);
         const linkedRkas = rkasMapById[String(d.ID_RKAS || '').trim()] || null;
         const katBel = String(d.Kategori_Belanja || (linkedRkas && linkedRkas.Kategori_Belanja) || '').trim();
-        const isInvestAng = /pembangunan|investasi|aset tetap|belanja modal/i.test(katBel) || /investasi aset|belanja modal|belanja pembangunan/i.test(String(d.Nama_Program || ''));
+        const entAng = d.Entitas_Pengelola || (srcAcc ? srcAcc.Entitas_Pengelola : 'Management');
+        const isKopDisb = entAng === 'Koperasi' || /pengadaan koperasi|\bseragam\b/i.test(katBel + ' ' + String(d.Nama_Program || ''));
+        const isInvestAng = !isKopDisb && (/pembangunan|investasi|aset tetap|belanja modal/i.test(katBel) || /investasi aset|belanja modal|belanja pembangunan/i.test(String(d.Nama_Program || '')));
         entries.push({
           ID: d.ID_Pencairan,
           No_Bukti: d.No_Pengajuan,
@@ -2495,11 +2504,12 @@
           Tahun_Ajaran: d.Tahun_Ajaran,
           Jenis: 'PENGELUARAN',
           Sumber: 'ANGGARAN',
-          Entitas: d.Entitas_Pengelola || (srcAcc ? srcAcc.Entitas_Pengelola : 'Management'),
+          Entitas: entAng,
           Unit: d.Unit_Sekolah || '-',
-          Kode_COA: isInvestAng ? '5401' : (d.Kode_Pos || '5200'),
-          Nama_COA: d.Nama_Program || 'Pencairan RKAS',
+          Kode_COA: isKopDisb ? '2102' : (isInvestAng ? '5401' : (d.Kode_Pos || '5200')),
+          Nama_COA: isKopDisb ? ('Penyaluran Dana Titipan Koperasi: ' + (d.Nama_Program || 'Seragam')) : (d.Nama_Program || 'Pencairan RKAS'),
           Kategori_Belanja: katBel,
+          Is_Koperasi_Titipan: isKopDisb,
           ID_Akun_Kas: srcAcc ? srcAcc.ID_Akun : '',
           Nama_Akun_Kas: srcAcc ? srcAcc.Nama_Akun : (d.Akun_Kas_Bank || d.Metode_Cair),
           ID_Akun_Tujuan: '',
@@ -2508,7 +2518,7 @@
           Pihak: d.Pemohon_Nama || 'Unit',
           Uraian: `${d.Nama_Program}: ${d.Uraian}`,
           No_Ref: d.No_Ref,
-          Jenis_Pengeluaran: katBel || 'Realisasi RKAS',
+          Jenis_Pengeluaran: isKopDisb ? 'Penyaluran Titipan Koperasi' : (katBel || 'Realisasi RKAS'),
           Disetujui_Oleh: d.Disetujui_Oleh || '',
           Editable: false
         });
@@ -2554,6 +2564,15 @@
       // 4. Jurnal Manual & Posting HRIS
       (keuState.journals || []).forEach(j => {
         if (j.Status_Trx === 'Void') return;
+        const jEnt = j.Entitas_Pengelola || 'Management';
+        const jCoa = String(j.Kode_COA || '').trim();
+        const jMetaTxt = `${j.Nama_COA || ''} ${j.Uraian || ''} ${j.Jenis_Pengeluaran || ''}`;
+        const isKopOutJ = j.Jenis_Trx === 'PENGELUARAN' && (
+          (j.Sumber_Modul === 'ANGGARAN_CAIR' && (jEnt === 'Koperasi' || /pengadaan koperasi|\bseragam\b/i.test(jMetaTxt)))
+          || (jCoa === '2102' && (jEnt === 'Koperasi' || /seragam|koperasi/i.test(jMetaTxt)))
+          || (jEnt === 'Koperasi' && /pengadaan koperasi|\bseragam\b|titipan koperasi/i.test(jMetaTxt))
+        );
+        const isKopInJ = j.Jenis_Trx === 'PENERIMAAN' && jCoa === '2101' && (jEnt === 'Koperasi' || /seragam|koperasi/i.test(jMetaTxt));
         entries.push({
           ID: j.ID_Trx,
           No_Bukti: j.No_Bukti,
@@ -2561,10 +2580,11 @@
           Tahun_Ajaran: j.Tahun_Ajaran,
           Jenis: j.Jenis_Trx,
           Sumber: j.Sumber_Modul || 'MANUAL',
-          Entitas: j.Entitas_Pengelola || 'Management',
+          Entitas: jEnt,
           Unit: j.Unit_Sekolah || '-',
-          Kode_COA: j.Kode_COA || '',
-          Nama_COA: j.Nama_COA || '-',
+          Kode_COA: isKopOutJ ? '2102' : jCoa,
+          Nama_COA: isKopOutJ ? (String(j.Nama_COA || '').indexOf('Titipan') >= 0 ? j.Nama_COA : ('Penyaluran Dana Titipan Koperasi: ' + (j.Nama_COA || '-'))) : (j.Nama_COA || '-'),
+          Is_Koperasi_Titipan: isKopOutJ || isKopInJ,
           ID_Akun_Kas: j.ID_Akun_Kas,
           Nama_Akun_Kas: j.Nama_Akun_Kas,
           ID_Akun_Tujuan: j.ID_Akun_Tujuan,
@@ -2573,7 +2593,7 @@
           Pihak: j.Pihak_Terkait,
           Uraian: j.Uraian,
           No_Ref: j.No_Ref,
-          Jenis_Pengeluaran: j.Jenis_Pengeluaran || '',
+          Jenis_Pengeluaran: isKopOutJ ? 'Penyaluran Titipan Koperasi' : (j.Jenis_Pengeluaran || ''),
           Disetujui_Oleh: j.Disetujui_Oleh || '',
           Link_Bukti: j.Link_Bukti || '',
           Editable: j.Sumber_Modul !== 'POS_SETORAN'
@@ -5336,6 +5356,8 @@
       let cfOpInOther = 0;
       let cfOpInLiab = 0;
       let cfOpOutLiab = 0;
+      let cfOpInTitipanKoperasi = 0;
+      let cfOpOutTitipanKoperasi = 0;
       let cfOpOutSdm = 0;
       let cfOpOutAng = 0;
       let cfOpOutOps = 0;
@@ -5371,12 +5393,22 @@
             pushDrill('CF_OTHER_IN', e);
           }
         } else if (cls === 'LIABILITAS_MASUK') {
-          cfOpInLiab += e.Nominal;
-          pushDrill('CF_LIAB_IN', e);
+          if (e.Is_Koperasi_Titipan || e.Is_Seragam) {
+            cfOpInTitipanKoperasi += e.Nominal;
+            pushDrill('CF_KOP_IN', e);
+          } else {
+            cfOpInLiab += e.Nominal;
+            pushDrill('CF_LIAB_IN', e);
+          }
           return;
         } else if (cls === 'LIABILITAS_KELUAR') {
-          cfOpOutLiab += e.Nominal;
-          pushDrill('CF_LIAB_OUT', e);
+          if (e.Is_Koperasi_Titipan) {
+            cfOpOutTitipanKoperasi += e.Nominal;
+            pushDrill('CF_KOP_OUT', e);
+          } else {
+            cfOpOutLiab += e.Nominal;
+            pushDrill('CF_LIAB_OUT', e);
+          }
           return;
         } else if (cls === 'PEMBIAYAAN_MASUK') {
           cfFinIn += e.Nominal;
@@ -5481,11 +5513,13 @@
       let allPiutangSdm = 0;
       let allAsetModal = 0;
       let allLiabDinamis = 0;
+      let allTitipanKoperasiIn = 0;
+      let allTitipanKoperasiOut = 0;
       let allUangMukaSpmb = 0;
       const uangMukaByTa = {};
 
       allEntriesCutoff.forEach(e => {
-        if (e.Sumber === 'POS_SISWA' && e.Jenis === 'PENERIMAAN') {
+        if (e.Sumber === 'POS_SISWA' && e.Jenis === 'PENERIMAAN' && !e.Is_Seragam) {
           const tTa = String(e.Target_TA || e.Tahun_Ajaran || curActiveTa).trim();
           const kTa = String(e.Kas_TA || e.Tahun_Ajaran || curActiveTa).trim();
           const isPriorTag = e.Is_Saldo_Awal || (tTa && refTaNeraca && tTa < refTaNeraca);
@@ -5535,9 +5569,11 @@
         } else if (cls === 'PEMBIAYAAN_MASUK') {
           allPiutangSdm -= e.Nominal;
         } else if (cls === 'LIABILITAS_MASUK') {
-          allLiabDinamis += e.Nominal;
+          if (e.Is_Koperasi_Titipan || e.Is_Seragam) allTitipanKoperasiIn += e.Nominal;
+          else allLiabDinamis += e.Nominal;
         } else if (cls === 'LIABILITAS_KELUAR') {
-          allLiabDinamis -= e.Nominal;
+          if (e.Is_Koperasi_Titipan) allTitipanKoperasiOut += e.Nominal;
+          else allLiabDinamis -= e.Nominal;
         } else if (cls === 'INVESTASI') {
           allAsetModal += e.Nominal;
         }
@@ -5581,13 +5617,18 @@
         spmbBelumDp: 0,
         spmbBelumDpCount: 0
       };
-      const liabilitasPendek = liabilitasPendekAwal + allLiabDinamis;
+      const allTitipanKoperasiNet = allTitipanKoperasiIn - allTitipanKoperasiOut;
+      const asetTalanganKoperasi = allTitipanKoperasiNet < 0 ? Math.abs(allTitipanKoperasiNet) : 0;
+      const liabTitipanKoperasi = allTitipanKoperasiNet >= 0 ? allTitipanKoperasiNet : 0;
+
+      const liabilitasPendekLain = liabilitasPendekAwal + allLiabDinamis;
+      const liabilitasPendek = liabilitasPendekLain + liabTitipanKoperasi;
       const liabilitasAwalBase = liabilitasPendekAwal + liabilitasPanjang;
       const liabilitasPendekPlusPos = liabilitasPendek + posPiutangSiswa + allUangMukaSpmb;
       const totalLiabilitas = liabilitasPendek + liabilitasPanjang + posPiutangSiswa + allUangMukaSpmb;
 
       const nilaiBukuAsetTetap = asetTetapAwal + allAsetModal - akumPenyusutanTotal;
-      const totalAsetNeraca = saldoKasAll + allPiutangSdm + posPiutangSiswa + nilaiBukuAsetTetap;
+      const totalAsetNeraca = saldoKasAll + allPiutangSdm + asetTalanganKoperasi + posPiutangSiswa + nilaiBukuAsetTetap;
 
       const allSurplusTanpa = allRevTanpa - allExpTanpa;
       const allSurplusTerikat = allRevTerikat - allExpTerikat;
@@ -5607,7 +5648,7 @@
       const totalEkuitasNeraca = totalLiabilitas + totalAsetNetoAkhir;
 
       // Arus Kas Periode Terfilter
-      const cfOperasiNet = (cfOpInPos + cfOpInOther + cfOpInLiab) - (cfOpOutSdm + cfOpOutAng + cfOpOutOps + cfOpOutLiab);
+      const cfOperasiNet = (cfOpInPos + cfOpInOther + cfOpInLiab + cfOpInTitipanKoperasi) - (cfOpOutSdm + cfOpOutAng + cfOpOutOps + cfOpOutLiab + cfOpOutTitipanKoperasi);
       const cfInvestasiNet = -cfInvOut;
       const cfPendanaanNet = cfFinIn - cfFinOut;
       const kenaikanKas = cfOperasiNet + cfInvestasiNet + cfPendanaanNet;
@@ -5662,6 +5703,12 @@
           kasBankAkhir,
           saldoKasAll,
           allPiutangSdm,
+          allTitipanKoperasiIn,
+          allTitipanKoperasiOut,
+          allTitipanKoperasiNet,
+          asetTalanganKoperasi,
+          liabTitipanKoperasi,
+          liabilitasPendekLain,
           asetTetapAwal,
           allAsetModal,
           akumPenyusutan: akumPenyusutanTotal,
@@ -5695,7 +5742,7 @@
         },
         aruskas: {
           cfOpInPos, cfOpInPosBerjalan, cfOpInPosTunggakan, cfOpInPosUangMuka, cfOpInOther,
-          cfOpInLiab, cfOpOutLiab,
+          cfOpInLiab, cfOpOutLiab, cfOpInTitipanKoperasi, cfOpOutTitipanKoperasi,
           cfOpOutSdm, cfOpOutAng, cfOpOutOps,
           cfOperasiNet,
           cfInvOut, cfInvestasiNet,
@@ -5875,6 +5922,7 @@
                     <tr><td class="py-1.5 pl-6 pr-3 text-[11px] text-slate-700"><div>&bull; Piutang Tunggakan TA Sebelumnya</div>${taLaluTags ? `<div class="text-[10px] text-slate-500 mt-0.5">${taLaluTags}</div>` : ''}</td><td class="py-1.5 px-3 text-right font-semibold text-sky-800">${formatRp(bd.taLalu || 0)}</td></tr>
                     <tr><td class="py-1.5 pl-6 pr-3 text-[11px] text-slate-700">&bull; Piutang Daftar Ulang SPMB (Sudah DP${bd.spmbSudahDpCount ? ' &bull; ' + bd.spmbSudahDpCount + ' Calon' : ''})</td><td class="py-1.5 px-3 text-right font-semibold text-sky-800">${formatRp(bd.spmbSudahDp || 0)}</td></tr>
                     <tr><td class="py-2 px-3">Piutang Pembiayaan / Pinjaman SDM Neto (Pos 5102 &minus; 1301)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.allPiutangSdm)}</td></tr>
+                    ${n.asetTalanganKoperasi > 0 ? `<tr class="bg-teal-50/60"><td class="py-2 px-3 font-semibold text-teal-950"><div>Piutang / Talangan Pengadaan Seragam Koperasi</div><div class="text-[10px] text-teal-700 font-normal">Dicairkan ke Koperasi ${formatRp(n.allTitipanKoperasiOut)} &minus; Masuk POS Seragam ${formatRp(n.allTitipanKoperasiIn)}</div></td><td class="py-2 px-3 text-right font-bold text-teal-950">${formatRp(n.asetTalanganKoperasi)}</td></tr>` : ''}
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Aset Tidak Lancar (Aset Tetap &amp; Investasi)</td></tr>
                     <tr><td class="py-2 px-3">Aset Tetap Awal (Sebelum Aplikasi)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.asetTetapAwal)}</td></tr>
                     <tr><td class="py-2 px-3">Penambahan Belanja Modal &amp; Pembangunan (Pos 5401 / 5502 BOS)</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.allAsetModal)}</td></tr>
@@ -5893,7 +5941,8 @@
                 <table class="w-full text-xs text-left">
                   <tbody class="divide-y divide-slate-100">
                     <tr class="bg-slate-50 font-bold text-slate-600"><td colspan="2" class="py-1.5 px-3 text-[10px] uppercase">Liabilitas (Kewajiban)</td></tr>
-                    <tr><td class="py-2 px-3"><div>Liabilitas Jangka Pendek / Hutang Usaha &amp; Titipan</div>${n.allLiabDinamis !== 0 ? `<div class="text-[10px] text-slate-500">Saldo Awal ${formatRp(n.liabilitasPendekAwal)} + Mutasi 2101/2102 ${formatRp(n.allLiabDinamis)}</div>` : ''}</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPendek)}</td></tr>
+                    <tr><td class="py-2 px-3"><div>Liabilitas Jangka Pendek / Hutang Usaha &amp; Titipan Lain</div>${n.allLiabDinamis !== 0 ? `<div class="text-[10px] text-slate-500">Saldo Awal ${formatRp(n.liabilitasPendekAwal)} + Mutasi 2101/2102 ${formatRp(n.allLiabDinamis)}</div>` : ''}</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPendekLain)}</td></tr>
+                    <tr class="bg-teal-50/40"><td class="py-2 px-3 font-semibold text-teal-950"><div>Dana Titipan Seragam Koperasi (2101 &minus; 2102, 100% Hak Koperasi)</div>${(n.allTitipanKoperasiIn > 0 || n.allTitipanKoperasiOut > 0) ? `<div class="text-[10px] text-teal-700 font-normal">Masuk POS ${formatRp(n.allTitipanKoperasiIn)} &minus; Cair Koperasi ${formatRp(n.allTitipanKoperasiOut)}${n.asetTalanganKoperasi > 0 ? ` (Sedang ditalangi Yayasan ${formatRp(n.asetTalanganKoperasi)})` : ''}</div>` : ''}</td><td class="py-2 px-3 text-right font-bold text-teal-950">${formatRp(n.liabTitipanKoperasi || 0)}</td></tr>
                     <tr><td class="py-2 px-3 font-semibold text-indigo-900"><div>Uang Muka / Pendapatan Diterima di Muka SPMB (TA Berikutnya)</div>${umTags ? `<div class="text-[10px] text-indigo-600 font-normal mt-0.5">${umTags}</div>` : ''}</td><td class="py-2 px-3 text-right font-bold text-indigo-900">${formatRp(n.allUangMukaSpmb || 0)}</td></tr>
                     <tr><td class="py-2 px-3 font-semibold text-amber-900">Pendapatan Pendidikan Ditangguhkan (Sisa Tagihan POS Belum Terbayar)</td><td class="py-2 px-3 text-right font-bold text-amber-900">${formatRp(n.posPiutangSiswa)}</td></tr>
                     <tr><td class="py-2 px-3">Liabilitas Jangka Panjang</td><td class="py-2 px-3 text-right font-bold">${formatRp(n.liabilitasPanjang)}</td></tr>
@@ -5910,9 +5959,10 @@
               </div>
             </div>
           </div>
-          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 grid grid-cols-1 md:grid-cols-4 gap-3 text-[11px]">
+          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 grid grid-cols-1 md:grid-cols-5 gap-3 text-[11px]">
             <div><div class="text-amber-800 font-bold">CaLK: Rincian Piutang Siswa POS (${n.posPiutangFilterTaLabel === 'ALL' ? 'Semua TA' : 'TA ' + escHtml(n.posPiutangFilterTaLabel)})</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.posPiutangSelectedTa)}</div>${n.posPiutangFilterTaLabel !== 'ALL' ? `<div class="text-[10px] text-amber-700">Total Diakui di Neraca: ${formatRp(n.posPiutangSiswa)}</div>` : ''}</div>
             <div><div class="text-amber-800 font-bold">CaLK: Potensi Tagihan SPMB Belum DP</div><div class="text-sm font-extrabold text-amber-950">${formatRp(bd.spmbBelumDp || 0)}</div><div class="text-[10px] text-amber-700">${bd.spmbBelumDpCount || 0} calon siswa belum bayar (dikecualikan dari Aset Neraca)</div></div>
+            <div><div class="text-teal-800 font-bold">CaLK: Sisa Tagihan Seragam Koperasi (POS)</div><div class="text-sm font-extrabold text-teal-950">${formatRp(bd.seragamPiutang || 0)}</div><div class="text-[10px] text-teal-700">${bd.seragamPiutangCount || 0} siswa (titipan Koperasi, non-aset Yayasan)</div></div>
             <div><div class="text-amber-800 font-bold">CaLK: Pinjaman Karyawan Disetujui (Modul HRIS)</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.hrisLoanPending)}</div></div>
             <div><div class="text-amber-800 font-bold">CaLK: Komitmen Anggaran / PPD Approved Belum Cair</div><div class="text-sm font-extrabold text-amber-950">${formatRp(n.angKomitmen)}</div></div>
           </div>
@@ -5932,11 +5982,13 @@
                 ${drillRow('CF_POS_TUNGGAKAN', 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)', formatRp(ak.cfOpInPosTunggakan), 'text-emerald-700')}
                 ${drillRow('CF_POS_UANGMUKA', 'Penerimaan Uang Muka Daftar Ulang SPMB (TA Berikutnya)', formatRp(ak.cfOpInPosUangMuka), 'text-indigo-700')}
                 ${drillRow('CF_OTHER_IN', 'Penerimaan Bantuan, Donasi, Usaha &amp; Lainnya', formatRp(ak.cfOpInOther), 'text-emerald-700')}
-                ${ak.cfOpInLiab > 0 ? drillRow('CF_LIAB_IN', 'Penerimaan Dana Titipan / Hutang Jangka Pendek (2101)', formatRp(ak.cfOpInLiab), 'text-emerald-700') : ''}
+                ${ak.cfOpInTitipanKoperasi > 0 ? drillRow('CF_KOP_IN', 'Penerimaan Dana Titipan Seragam Koperasi (POS &minus; 2101)', formatRp(ak.cfOpInTitipanKoperasi), 'text-teal-700') : ''}
+                ${ak.cfOpInLiab > 0 ? drillRow('CF_LIAB_IN', 'Penerimaan Dana Titipan / Hutang Jangka Pendek Lain (2101)', formatRp(ak.cfOpInLiab), 'text-emerald-700') : ''}
                 ${drillRow('CF_OUT_SDM', 'Pengeluaran Beban Gaji, Tunjangan &amp; SDM (HRIS / 5101)', '(' + formatRp(ak.cfOpOutSdm) + ')', 'text-rose-700')}
-                ${drillRow('CF_OUT_ANG', 'Pengeluaran Pencairan Program Anggaran (RKAS)', '(' + formatRp(ak.cfOpOutAng) + ')', 'text-rose-700')}
+                ${drillRow('CF_OUT_ANG', 'Pengeluaran Pencairan Program Anggaran Yayasan (RKAS)', '(' + formatRp(ak.cfOpOutAng) + ')', 'text-rose-700')}
                 ${drillRow('CF_OUT_OPS', 'Pengeluaran Operasional, Mutu, Kegiatan &amp; Sarana Lain', '(' + formatRp(ak.cfOpOutOps) + ')', 'text-rose-700')}
-                ${ak.cfOpOutLiab > 0 ? drillRow('CF_LIAB_OUT', 'Pembayaran / Penyaluran Hutang &amp; Dana Titipan (2102)', '(' + formatRp(ak.cfOpOutLiab) + ')', 'text-rose-700') : ''}
+                ${ak.cfOpOutTitipanKoperasi > 0 ? drillRow('CF_KOP_OUT', 'Penyaluran Dana Titipan / Pengadaan Seragam Koperasi (2102)', '(' + formatRp(ak.cfOpOutTitipanKoperasi) + ')', 'text-rose-700') : ''}
+                ${ak.cfOpOutLiab > 0 ? drillRow('CF_LIAB_OUT', 'Pembayaran / Penyaluran Hutang &amp; Dana Titipan Lain (2102)', '(' + formatRp(ak.cfOpOutLiab) + ')', 'text-rose-700') : ''}
                 <tr class="bg-emerald-50 font-extrabold text-emerald-950"><td class="py-2 px-4">Arus Kas Bersih dari Aktivitas Operasi</td><td class="py-2 px-4 text-right">${formatRp(ak.cfOperasiNet)}</td></tr>
 
                 <tr class="bg-sky-800 text-white font-extrabold"><td colspan="2" class="py-2 px-3.5">B. ARUS KAS DARI AKTIVITAS INVESTASI</td></tr>
@@ -6203,11 +6255,13 @@
         { Sisi: 'ASET LANCAR', Uraian: `Piutang Siswa POS - Tunggakan TA Sebelumnya (Aktif: ${formatRp(bd.taLaluAktif || 0)}, Alumni: ${formatRp(bd.taLaluAlumni || 0)})`, Nominal: bd.taLalu || 0 },
         { Sisi: 'ASET LANCAR', Uraian: 'Piutang Daftar Ulang SPMB (Sudah DP)', Nominal: bd.spmbSudahDp || 0 },
         { Sisi: 'ASET LANCAR', Uraian: 'Piutang Pembiayaan / Pinjaman SDM (5102)', Nominal: n.allPiutangSdm },
+        { Sisi: 'ASET LANCAR', Uraian: 'Piutang / Talangan Pengadaan Seragam Koperasi', Nominal: n.asetTalanganKoperasi || 0 },
         { Sisi: 'ASET TETAP', Uraian: 'Aset Tetap Awal (Sebelum Aplikasi)', Nominal: n.asetTetapAwal },
         { Sisi: 'ASET TETAP', Uraian: 'Penambahan Belanja Modal & Pembangunan (5401)', Nominal: n.allAsetModal },
         { Sisi: 'ASET TETAP', Uraian: 'Akumulasi Penyusutan Aset Tetap (-)', Nominal: -n.akumPenyusutan },
         { Sisi: 'TOTAL ASET', Uraian: 'TOTAL ASET', Nominal: n.totalAset },
-        { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Pendek', Nominal: n.liabilitasPendek },
+        { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Pendek Lain', Nominal: n.liabilitasPendekLain },
+        { Sisi: 'LIABILITAS', Uraian: 'Dana Titipan Seragam Koperasi (100% Hak Koperasi)', Nominal: n.liabTitipanKoperasi || 0 },
         { Sisi: 'LIABILITAS', Uraian: 'Uang Muka / Pendapatan Diterima di Muka SPMB (TA Berikutnya)', Nominal: n.allUangMukaSpmb || 0 },
         { Sisi: 'LIABILITAS', Uraian: 'Pendapatan Pendidikan Ditangguhkan (Tagihan POS Belum Terbayar)', Nominal: n.posPiutangSiswa },
         { Sisi: 'LIABILITAS', Uraian: 'Liabilitas Jangka Panjang', Nominal: n.liabilitasPanjang },
@@ -6215,6 +6269,7 @@
         { Sisi: 'ASET NETO', Uraian: 'Aset Neto Dengan Pembatasan', Nominal: n.asetNetoAkhirTerikat },
         { Sisi: 'TOTAL LIABILITAS & ASET NETO', Uraian: 'TOTAL LIABILITAS & ASET NETO', Nominal: n.totalKewajibanEkuitas },
         { Sisi: 'CaLK', Uraian: 'Potensi Tagihan SPMB Belum Bayar DP (Tidak Masuk Aset Neraca)', Nominal: bd.spmbBelumDp || 0 },
+        { Sisi: 'CaLK', Uraian: 'Sisa Tagihan Seragam Koperasi di POS (Titipan, Non-Neraca Yayasan)', Nominal: bd.seragamPiutang || 0 },
         { Sisi: 'CaLK', Uraian: 'Pinjaman Karyawan Disetujui (HRIS)', Nominal: n.hrisLoanPending },
         { Sisi: 'CaLK', Uraian: 'Komitmen Anggaran / PPD Approved Belum Cair', Nominal: n.angKomitmen }
       ]), 'Posisi_Keuangan_Neraca');
@@ -6225,11 +6280,13 @@
         { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Pelunasan Piutang TA Sebelumnya (POS)', Arus_Kas: ak.cfOpInPosTunggakan },
         { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Uang Muka Daftar Ulang SPMB (TA Berikutnya)', Arus_Kas: ak.cfOpInPosUangMuka },
         { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Non-POS / Donasi / Lain', Arus_Kas: ak.cfOpInOther },
-        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Dana Titipan / Hutang (2101)', Arus_Kas: ak.cfOpInLiab },
+        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Dana Titipan Seragam Koperasi (POS 2101)', Arus_Kas: ak.cfOpInTitipanKoperasi || 0 },
+        { Aktivitas: 'OPERASI', Uraian: 'Penerimaan Dana Titipan / Hutang Lain (2101)', Arus_Kas: ak.cfOpInLiab },
         { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Gaji & SDM (5101)', Arus_Kas: -ak.cfOpOutSdm },
-        { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Pencairan Anggaran (RKAS)', Arus_Kas: -ak.cfOpOutAng },
+        { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Pencairan Anggaran Yayasan (RKAS)', Arus_Kas: -ak.cfOpOutAng },
         { Aktivitas: 'OPERASI', Uraian: 'Pengeluaran Operasional & Program Lain', Arus_Kas: -ak.cfOpOutOps },
-        { Aktivitas: 'OPERASI', Uraian: 'Pembayaran / Penyaluran Hutang & Titipan (2102)', Arus_Kas: -ak.cfOpOutLiab },
+        { Aktivitas: 'OPERASI', Uraian: 'Penyaluran Dana Titipan / Pengadaan Seragam Koperasi (2102)', Arus_Kas: -(ak.cfOpOutTitipanKoperasi || 0) },
+        { Aktivitas: 'OPERASI', Uraian: 'Pembayaran / Penyaluran Hutang & Titipan Lain (2102)', Arus_Kas: -ak.cfOpOutLiab },
         { Aktivitas: 'OPERASI', Uraian: 'Arus Kas Bersih Aktivitas Operasi', Arus_Kas: ak.cfOperasiNet },
         { Aktivitas: 'INVESTASI', Uraian: 'Belanja Pembangunan & Investasi Aset (5401 / 5502)', Arus_Kas: ak.cfInvestasiNet },
         { Aktivitas: 'PEMBIAYAAN', Uraian: 'Penyaluran Pembiayaan / Pinjaman SDM (5102)', Arus_Kas: -ak.cfFinOut },
@@ -6364,8 +6421,8 @@
           <div class="font-extrabold pt-1">3. Laporan Posisi Keuangan (Neraca)</div>
           <table class="w-full border border-slate-300 text-[11px]">
             <tbody>
-              <tr><td class="p-1.5 border font-semibold">Aset Lancar (Kas + Bank + Piutang Siswa POS ${formatRp(n.posPiutangSiswa)} + Piutang SDM) + Nilai Buku Aset Tetap</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalAset)}</td></tr>
-              <tr><td class="p-1.5 border font-semibold">Total Liabilitas termasuk Uang Muka SPMB (${formatRp(n.allUangMukaSpmb || 0)}) &amp; Pendapatan Ditangguhkan (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
+              <tr><td class="p-1.5 border font-semibold">Aset Lancar (Kas + Bank + Piutang Siswa POS ${formatRp(n.posPiutangSiswa)} + Piutang SDM${n.asetTalanganKoperasi > 0 ? ' + Talangan Seragam Koperasi ' + formatRp(n.asetTalanganKoperasi) : ''}) + Nilai Buku Aset Tetap</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalAset)}</td></tr>
+              <tr><td class="p-1.5 border font-semibold">Total Liabilitas termasuk Titipan Seragam Koperasi (${formatRp(n.liabTitipanKoperasi || 0)}), Uang Muka SPMB (${formatRp(n.allUangMukaSpmb || 0)}) &amp; Pendapatan Ditangguhkan (${formatRp(n.kewajiban)}) + Total Aset Neto (${formatRp(n.totalAsetNetoAkhir)})</td><td class="p-1.5 border text-right font-bold">${formatRp(n.totalKewajibanEkuitas)}</td></tr>
             </tbody>
           </table>
 
